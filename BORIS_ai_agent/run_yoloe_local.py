@@ -18,13 +18,13 @@ if str(BORIS_AI_AGENT_DIR) not in sys.path:
 from ultralytics import YOLOE
 
 # ==================== CHANGE YOUR VIDEO PATH HERE ====================
-VIDEO_PATH = "/Users/11EvanLam/Desktop/preface_class/2026/Jul/10_7(BORIS)/BORIS_ai_agent/oceanpark_test.mp4"
+VIDEO_PATH = "/Users/11EvanLam/Desktop/preface_class/2026/Jul/10_7(BORIS)/BORIS_ai_agent/OP_panda_test.mp4"
 # =====================================================================
 
 # ==================== CHANGE YOUR DETECTION CLASS HERE ====================
 # Common classes: person, car, dog, cat, bird, lion, tiger, elephant, etc.
 # Or leave as "panda" if that's what you want to detect
-DETECTION_CLASSES = ["animal", "human"]  # List of classes to detect
+DETECTION_CLASSES = ["panda", "human"]  # List of classes to detect
 # =====================================================================
 
 # Optional: Change model path if needed
@@ -73,7 +73,7 @@ def run_yoloe_segmentation():
         name=output_dir.name,
         exist_ok=True,
         save=True,
-        conf=0.25,  # Confidence threshold (adjust as needed)
+        conf=0.15,  # Confidence threshold (adjust as needed)
     )
     
     print(f"\n✅ Done! Saved annotated video under: {output_dir}")
