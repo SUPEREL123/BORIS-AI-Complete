@@ -18,13 +18,13 @@ if str(BORIS_AI_AGENT_DIR) not in sys.path:
 from ultralytics import YOLOE
 
 # ==================== CHANGE YOUR VIDEO PATH HERE ====================
-VIDEO_PATH = "/Users/11EvanLam/Desktop/preface_class/2026/Jul/10_7(BORIS)/BORIS_ai_agent/lion1.mp4"
+VIDEO_PATH = "/Users/11EvanLam/Desktop/preface_class/2026/Jul/10_7(BORIS)/BORIS_ai_agent/oceanpark_test.mp4"
 # =====================================================================
 
 # ==================== CHANGE YOUR DETECTION CLASS HERE ====================
 # Common classes: person, car, dog, cat, bird, lion, tiger, elephant, etc.
 # Or leave as "panda" if that's what you want to detect
-DETECTION_CLASSES = ["lion"]  # List of classes to detect
+DETECTION_CLASSES = ["animal", "human"]  # List of classes to detect
 # =====================================================================
 
 # Optional: Change model path if needed
