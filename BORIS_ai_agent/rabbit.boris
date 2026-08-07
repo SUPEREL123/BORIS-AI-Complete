@@ -1,0 +1,27 @@
+
+  "time_format": "hh:mm:ss",
+  "project_date": "2026-07-10T20:32:04",
+  "project_name": "Create_a_study_for_rabbits_eating",
+  "project_description": "Generated from plain-English setup: Create a study for rabbits eating and sleeping. There are two rabbits, and I want to log eating and resting behavior.",
+  "project_format_version": "7.0",
+  "subjects_conf": {
+    "0": {
+      "key": "subject_01",
+      "name": "Subject_01",
+      "description": "Generic subject generated from natural-language input"
+    }
+  },
+  "behaviors_conf": {
+    "1": {
+      "name": "Behavior_01",
+      "description": "Generated from prompt: Behavior_01"
+    }
+  },
+  "observations": {},
+  "behavioral_categories": [],
+  "behavioral_categories_config": {},
+  "independent_variables": {},
+  "coding_map": {},
+  "behaviors_coding_map": [],
+  "converters": {}
+}
