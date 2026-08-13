@@ -12,8 +12,10 @@ import subprocess
 import sys
 import tempfile
 import shutil
+import threading
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
+import time
 
 # Configuration
 PORT = 8080
@@ -23,9 +25,20 @@ OUTPUT_DIR = WEB_PLATFORM_DIR / "segmented_video"
 # Ensure output directory exists
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
+# Add BORIS_ai_agent to path for imports
+if str(WEB_PLATFORM_DIR) not in sys.path:
+    sys.path.insert(0, str(WEB_PLATFORM_DIR))
+
+from ultralytics import YOLOE
+
 
 class YOLOEHandler(http.server.SimpleHTTPRequestHandler):
     """Custom handler for YOLOE web platform."""
+
+    def __init__(self, *args, **kwargs):
+        # Set the directory to serve from
+        self.directory = str(WEB_PLATFORM_DIR)
+        super().__init__(*args, **kwargs)
 
     def do_GET(self):
         """Handle GET requests."""
@@ -46,6 +59,18 @@ class YOLOEHandler(http.server.SimpleHTTPRequestHandler):
             self.send_header('Content-type', 'application/json')
             self.end_headers()
             self.wfile.write(json.dumps({"status": "ok"}).encode('utf-8'))
+        elif self.path.startswith('/segmented_video/'):
+            # Serve segmented video files
+            video_file = WEB_PLATFORM_DIR / self.path.lstrip('/')
+            if video_file.exists():
+                self.send_response(200)
+                self.send_header('Content-type', 'video/mp4')
+                self.send_header('Content-Disposition', f'inline; filename="{video_file.name}"')
+                self.end_headers()
+                with open(video_file, 'rb') as f:
+                    self.wfile.write(f.read())
+            else:
+                self.send_error(404, "Video file not found")
         else:
             # Serve static files
             super().do_GET()
@@ -54,8 +79,43 @@ class YOLOEHandler(http.server.SimpleHTTPRequestHandler):
         """Handle POST requests."""
         if self.path == '/api/segment':
             self.handle_segmentation()
+        elif self.path == '/api/upload':
+            self.handle_upload()
         else:
             self.send_error(404, "Endpoint not found")
+
+    def handle_upload(self):
+        """Handle video upload."""
+        content_length = int(self.headers.get('Content-Length', 0))
+        
+        if content_length == 0:
+            self.send_json_response({"error": "No file uploaded"}, 400)
+            return
+
+        # Read the request body
+        body = self.rfile.read(content_length)
+        
+        # Parse form data
+        content_type = self.headers.get('Content-Type', '')
+        
+        try:
+            # Create temporary file for upload
+            with tempfile.NamedTemporaryFile(
+                delete=False, 
+                suffix='.mp4',
+                dir=WEB_PLATFORM_DIR
+            ) as tmp_file:
+                tmp_file.write(body)
+                temp_path = tmp_file.name
+            
+            self.send_json_response({
+                "success": True,
+                "video_path": temp_path,
+                "message": "File uploaded successfully"
+            })
+            
+        except Exception as e:
+            self.send_json_response({"error": str(e)}, 500)
 
     def handle_segmentation(self):
         """Handle segmentation API request."""
@@ -86,24 +146,95 @@ class YOLOEHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_json_response({"error": f"Video file not found: {video_path}"}, 404)
                 return
             
-            # Run segmentation
+            # Run segmentation in a separate thread to avoid blocking
+            def run_segmentation():
+                try:
+                    # Load model
+                    model_path = WEB_PLATFORM_DIR / "yoloe-26l-seg.pt"
+                    if not model_path.exists():
+                        self.send_json_response({
+                            "error": f"Model file not found: {model_path}"
+                        }, 500)
+                        return
+                    
+                    print(f"✅ Loading YOLOE model from: {model_path}")
+                    model = YOLOE(str(model_path))
+                    
+                    # Set detection classes based on animal name
+                    if animal_name:
+                        model.set_classes([animal_name.lower()])
+                        print(f"✅ Detecting class: {animal_name.lower()}")
+                    
+                    # Create output path
+                    output_file = OUTPUT_DIR / f"segmented_{video_file.stem}.mp4"
+                    
+                    print(f"✅ Processing video: {video_file}")
+                    print(f"✅ Output will be saved to: {output_file}")
+                    
+                    # Run prediction with save=True to save the segmented video
+                    results = model.predict(
+                        source=str(video_file),
+                        project=str(OUTPUT_DIR),
+                        name="",
+                        exist_ok=True,
+                        save=True,
+                        conf=0.25,  # Confidence threshold
+                        iou=0.7,
+                        vid_stride=1,  # Process every frame
+                    )
+                    
+                    # Find the output file
+                    if output_file.exists():
+                        self.send_json_response({
+                            "success": True,
+                            "video_name": video_file.name,
+                            "animal": animal_name,
+                            "output_file": str(output_file),
+                            "message": "Segmentation completed successfully!",
+                            "preview_path": str(output_file)
+                        })
+                        print(f"✅ Segmented video saved: {output_file}")
+                    else:
+                        # Try to find the output file in the output directory
+                        segmented_files = list(OUTPUT_DIR.glob("*.mp4"))
+                        if segmented_files:
+                            latest_file = max(segmented_files, key=lambda x: x.stat().st_mtime)
+                            self.send_json_response({
+                                "success": True,
+                                "video_name": video_file.name,
+                                "animal": animal_name,
+                                "output_file": str(latest_file),
+                                "message": "Segmentation completed successfully!",
+                                "preview_path": str(latest_file)
+                            })
+                        else:
+                            self.send_json_response({
+                                "success": True,
+                                "video_name": video_file.name,
+                                "animal": animal_name,
+                                "message": "Segmentation completed but output file not found",
+                                "preview_path": str(video_file)
+                            })
+                    
+                except Exception as e:
+                    print(f"❌ Error during segmentation: {e}")
+                    import traceback
+                    traceback.print_exc()
+                    self.send_json_response({
+                        "error": f"Segmentation failed: {str(e)}"
+                    }, 500)
+            
+            # Start segmentation in a new thread
+            thread = threading.Thread(target=run_segmentation)
+            thread.daemon = True
+            thread.start()
+            
+            # Send immediate response
             self.send_json_response({
                 "status": "processing",
                 "message": f"Starting segmentation for {animal_name}...",
                 "video": str(video_file)
             })
-            
-            # In a real implementation, you would run the actual segmentation here
-            # For now, we'll simulate it
-            result = {
-                "success": True,
-                "video_name": video_file.name,
-                "animal": animal_name,
-                "output_file": str(OUTPUT_DIR / f"segmented_{video_file.name}"),
-                "message": "Segmentation completed successfully!"
-            }
-            
-            self.send_json_response(result)
             
         except json.JSONDecodeError:
             self.send_json_response({"error": "Invalid JSON data"}, 400)

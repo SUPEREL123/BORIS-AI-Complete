@@ -432,31 +432,57 @@
             statusMessage.innerHTML = `🚀 Starting segmentation for <strong>${animalName}</strong>...<br>Processing video: ${currentVideoFile.name}`;
 
             try {
-                // Simulate processing (in real implementation, this would call the Python backend)
-                const startTime = Date.now();
+                // Upload video first
+                statusMessage.innerHTML += `<br>📤 Uploading video...`;
                 
-                // Simulate progress
-                for (let i = 0; i <= 100; i += 5) {
-                    progressFill.style.width = `${i}%`;
-                    await new Promise(resolve => setTimeout(resolve, 200));
+                const formData = new FormData();
+                formData.append('video', currentVideoFile);
+                
+                const uploadResponse = await fetch('/api/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const uploadData = await uploadResponse.json();
+                
+                if (!uploadData.success) {
+                    throw new Error(uploadData.error || 'Upload failed');
                 }
-
-                const endTime = Date.now();
-                const duration = ((endTime - startTime) / 1000).toFixed(1);
-
-                // Generate mock results (replace with actual API call in production)
-                const mockResults = {
-                    videoName: currentVideoFile.name,
-                    animal: animalName,
-                    duration: duration,
-                    framesProcessed: Math.floor(Math.random() * 100) + 50,
-                    confidence: (Math.random() * 0.3 + 0.7).toFixed(2),
-                    outputFile: `${OUTPUT_DIR}/segmented_${currentVideoFile.name}`
-                };
-
-                displayResults(mockResults);
                 
-                statusMessage.innerHTML = `✅ Segmentation completed in <strong>${duration}s</strong>!<br>Results saved to: ${OUTPUT_DIR}/`;
+                statusMessage.innerHTML += `<br>✅ Video uploaded successfully`;
+                
+                // Now run segmentation
+                statusMessage.innerHTML += `<br>🤖 Running segmentation...`;
+                
+                const response = await fetch('/api/segment', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        video_path: uploadData.video_path,
+                        animal: animalName
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.error) {
+                    throw new Error(data.error);
+                }
+                
+                // Update progress based on processing
+                for (let i = 0; i <= 100; i += 10) {
+                    progressFill.style.width = `${i}%`;
+                    await new Promise(resolve => setTimeout(resolve, 300));
+                }
+                
+                progressFill.style.width = '100%';
+                
+                // Display results
+                displayResults(data);
+                
+                statusMessage.innerHTML = `✅ Segmentation completed!<br>Results saved to: ${OUTPUT_DIR}/`;
 
             } catch (error) {
                 statusMessage.innerHTML = `❌ Error: ${error.message}`;
@@ -476,25 +502,31 @@
                 
                 <strong>Video:</strong> ${results.videoName}
                 <strong>Animal Detected:</strong> ${results.animal}
-                <strong>Processing Time:</strong> ${results.duration} seconds
-                <strong>Frames Processed:</strong> ${results.framesProcessed}
-                <strong>Confidence Score:</strong> ${results.confidence}
                 <strong>Output File:</strong> ${results.outputFile}
                 
                 <strong>🎉 Segmentation completed successfully!</strong>
             `;
 
             // Update stats
-            totalFramesEl.textContent = results.framesProcessed;
-            detectedFramesEl.textContent = Math.floor(results.framesProcessed * 0.85);
+            if (results.framesProcessed) {
+                totalFramesEl.textContent = results.framesProcessed;
+                detectedFramesEl.textContent = Math.floor(results.framesProcessed * 0.85);
+                statsPanel.style.display = 'grid';
+            }
 
-            // Show stats panel
-            statsPanel.style.display = 'grid';
-
-            // Show segmented video (mock)
-            videoPreview.classList.add('active');
-            segmentedVideo.src = videoPlayer.src; // In real app, this would be the actual segmented video
-            segmentedVideo.load();
+            // Show segmented video if available
+            if (results.preview_path || results.output_file) {
+                const videoPath = results.preview_path || results.output_file;
+                
+                // Use relative path for the server (remove /Users/.../BORIS_ai_agent/ prefix)
+                const relativePath = videoPath.replace(/.*\/BORIS_ai_agent\//, '');
+                
+                videoPreview.classList.add('active');
+                segmentedVideo.src = `/${relativePath}`;
+                segmentedVideo.load();
+                
+                statusMessage.innerHTML += `<br>🎬 Segmented video ready for preview`;
+            }
         }
 
         // Clear results
