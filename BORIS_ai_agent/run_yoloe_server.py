@@ -99,18 +99,18 @@ class YOLOEHandler(http.server.SimpleHTTPRequestHandler):
         content_type = self.headers.get('Content-Type', '')
         
         try:
-            # Create temporary file for upload
-            with tempfile.NamedTemporaryFile(
-                delete=False, 
-                suffix='.mp4',
-                dir=WEB_PLATFORM_DIR
-            ) as tmp_file:
-                tmp_file.write(body)
-                temp_path = tmp_file.name
+            # Save uploaded video to a permanent location in the output directory
+            import uuid
+            video_filename = f"upload_{uuid.uuid4().hex[:8]}.mp4"
+            temp_path = OUTPUT_DIR / video_filename
+            
+            # Write the video file
+            with open(temp_path, 'wb') as f:
+                f.write(body)
             
             self.send_json_response({
                 "success": True,
-                "video_path": temp_path,
+                "video_path": str(temp_path),
                 "message": "File uploaded successfully"
             })
             
@@ -152,9 +152,7 @@ class YOLOEHandler(http.server.SimpleHTTPRequestHandler):
                     # Load model
                     model_path = WEB_PLATFORM_DIR / "yoloe-26l-seg.pt"
                     if not model_path.exists():
-                        self.send_json_response({
-                            "error": f"Model file not found: {model_path}"
-                        }, 500)
+                        print(f"❌ Model file not found: {model_path}")
                         return
                     
                     print(f"✅ Loading YOLOE model from: {model_path}")
@@ -185,44 +183,22 @@ class YOLOEHandler(http.server.SimpleHTTPRequestHandler):
                     
                     # Find the output file
                     if output_file.exists():
-                        self.send_json_response({
-                            "success": True,
-                            "video_name": video_file.name,
-                            "animal": animal_name,
-                            "output_file": str(output_file),
-                            "message": "Segmentation completed successfully!",
-                            "preview_path": str(output_file)
-                        })
                         print(f"✅ Segmented video saved: {output_file}")
                     else:
                         # Try to find the output file in the output directory
                         segmented_files = list(OUTPUT_DIR.glob("*.mp4"))
                         if segmented_files:
                             latest_file = max(segmented_files, key=lambda x: x.stat().st_mtime)
-                            self.send_json_response({
-                                "success": True,
-                                "video_name": video_file.name,
-                                "animal": animal_name,
-                                "output_file": str(latest_file),
-                                "message": "Segmentation completed successfully!",
-                                "preview_path": str(latest_file)
-                            })
+                            output_file = latest_file
+                            print(f"✅ Segmented video saved: {output_file}")
                         else:
-                            self.send_json_response({
-                                "success": True,
-                                "video_name": video_file.name,
-                                "animal": animal_name,
-                                "message": "Segmentation completed but output file not found",
-                                "preview_path": str(video_file)
-                            })
+                            print("❌ No output file found after segmentation")
+                            return
                     
                 except Exception as e:
                     print(f"❌ Error during segmentation: {e}")
                     import traceback
                     traceback.print_exc()
-                    self.send_json_response({
-                        "error": f"Segmentation failed: {str(e)}"
-                    }, 500)
             
             # Start segmentation in a new thread
             thread = threading.Thread(target=run_segmentation)
@@ -235,6 +211,38 @@ class YOLOEHandler(http.server.SimpleHTTPRequestHandler):
                 "message": f"Starting segmentation for {animal_name}...",
                 "video": str(video_file)
             })
+            
+            # Send completion response after a delay (when segmentation is done)
+            def send_completion():
+                thread.join(timeout=60)  # Wait up to 60 seconds
+                try:
+                    # Find the output file
+                    segmented_files = list(OUTPUT_DIR.glob("segmented_*.mp4"))
+                    if segmented_files:
+                        latest_file = max(segmented_files, key=lambda x: x.stat().st_mtime)
+                        self.send_json_response({
+                            "success": True,
+                            "video_name": video_file.name,
+                            "animal": animal_name,
+                            "output_file": str(latest_file),
+                            "message": "Segmentation completed successfully!",
+                            "preview_path": str(latest_file)
+                        })
+                    else:
+                        self.send_json_response({
+                            "success": True,
+                            "video_name": video_file.name,
+                            "animal": animal_name,
+                            "message": "Segmentation completed but output file not found",
+                            "preview_path": str(video_file)
+                        })
+                except Exception as e:
+                    print(f"❌ Error sending completion response: {e}")
+            
+            # Send completion response in another thread
+            completion_thread = threading.Thread(target=send_completion)
+            completion_thread.daemon = True
+            completion_thread.start()
             
         except json.JSONDecodeError:
             self.send_json_response({"error": "Invalid JSON data"}, 400)
@@ -265,9 +273,31 @@ def run_server():
     print("=" * 60)
     print("\nPress Ctrl+C to stop the server\n")
     
+    # Clean up old uploaded files
+    cleanup_old_files()
+    
     with socketserver.TCPServer(("", PORT), YOLOEHandler) as httpd:
         print(f"Server started on port {PORT}")
         httpd.serve_forever()
+
+
+def cleanup_old_files():
+    """Clean up old uploaded files (older than 1 hour)."""
+    import time
+    import glob
+    
+    current_time = time.time()
+    one_hour_ago = current_time - 3600  # 1 hour in seconds
+    
+    # Clean up old uploaded videos
+    for file_path in glob.glob(str(WEB_PLATFORM_DIR / "segmented_video" / "upload_*.mp4")):
+        try:
+            file_time = os.path.getmtime(file_path)
+            if file_time < one_hour_ago:
+                os.remove(file_path)
+                print(f"🗑️  Cleaned up old file: {file_path}")
+        except Exception as e:
+            print(f"⚠️  Could not clean up {file_path}: {e}")
 
 
 if __name__ == "__main__":
