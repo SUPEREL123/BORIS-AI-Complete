@@ -131,6 +131,25 @@ HTML = """
             font-weight: 700;
             margin-left: auto;
         }
+        .frame-price {
+            margin-top: 4px;
+            display: flex;
+            gap: 8px;
+            font-size: 0.7em;
+            color: #666;
+            font-family: 'Courier New', monospace;
+        }
+        .frame-price .price-in {
+            color: #0d47a1;
+        }
+        .frame-price .price-out {
+            color: #e65100;
+        }
+        .frame-price .price-total {
+            color: #1b5e20;
+            font-weight: 700;
+            margin-left: auto;
+        }
         .token-stats {
             margin-top: 8px;
         }
@@ -145,6 +164,22 @@ HTML = """
         .token-stats .token-total {
             background: #f3e5f5;
             color: #6a1b9a;
+        }
+        .price-stats {
+            margin-top: 8px;
+        }
+        .price-stats .price-in {
+            background: #e8f5e9;
+            color: #1b5e20;
+        }
+        .price-stats .price-out {
+            background: #fff8e1;
+            color: #f57f17;
+        }
+        .price-stats .price-total {
+            background: #ffebee;
+            color: #b71c1c;
+            font-weight: 700;
         }
         .empty {
             text-align: center;
@@ -281,6 +316,11 @@ HTML = """
                                 <span class="stat token-out">📤 Output: ${video.total_output_tokens || 0} tokens</span>
                                 <span class="stat token-total">📊 Total: ${video.total_tokens || 0} tokens</span>
                             </div>
+                            <div class="video-stats price-stats">
+                                <span class="stat price-in">💵 Input: $${(video.total_price && video.total_price.input_cost || 0).toFixed(4)}</span>
+                                <span class="stat price-out">💵 Output: $${(video.total_price && video.total_price.output_cost || 0).toFixed(4)}</span>
+                                <span class="stat price-total">💰 Total: $${(video.total_price && video.total_price.total_cost || 0).toFixed(4)}</span>
+                            </div>
                         </div>
                         <div class="frames-grid">
                     `;
@@ -302,6 +342,11 @@ HTML = """
                                         <span class="token-in">📥 ${frame.vlm.input_tokens || 0}</span>
                                         <span class="token-out">📤 ${frame.vlm.output_tokens || 0}</span>
                                         <span class="token-total">Σ ${frame.vlm.tokens || 0}</span>
+                                    </div>
+                                    <div class="frame-price">
+                                        <span class="price-in">$${(frame.vlm.price && frame.vlm.price.input_cost || 0).toFixed(5)}</span>
+                                        <span class="price-out">$${(frame.vlm.price && frame.vlm.price.output_cost || 0).toFixed(5)}</span>
+                                        <span class="price-total">$${(frame.vlm.price && frame.vlm.price.total_cost || 0).toFixed(5)}</span>
                                     </div>
                                 </div>
                             </div>

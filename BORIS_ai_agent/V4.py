@@ -41,6 +41,22 @@ QWEN_MODEL = "mistralai/mistral-small-3.2-24b-instruct"
 CONF_THRESHOLD = 0.1
 FPS_TARGET = 1  # 1 frame per second
 
+# Pricing in USD per 1M tokens (Mistral Small 3.2 24B on OpenRouter)
+PRICE_INPUT_PER_M = 0.35   # $0.35 per 1M input tokens
+PRICE_OUTPUT_PER_M = 2.75  # $2.75 per 1M output tokens
+
+
+def calculate_price(input_tokens: int, output_tokens: int) -> dict:
+    """Calculate cost in USD given input/output token counts."""
+    input_cost = (input_tokens / 1_000_000) * PRICE_INPUT_PER_M
+    output_cost = (output_tokens / 1_000_000) * PRICE_OUTPUT_PER_M
+    total_cost = input_cost + output_cost
+    return {
+        "input_cost": round(input_cost, 6),
+        "output_cost": round(output_cost, 6),
+        "total_cost": round(total_cost, 6),
+    }
+
 
 class V4FullVideoAnalyzer:
     """Run YOLOE + VLM on every Nth frame (1 fps) of a video."""
@@ -329,6 +345,15 @@ class V4FullVideoAnalyzer:
 
         elapsed = time.time() - start_time
 
+        # Calculate prices for each frame
+        for r in results:
+            in_t = r["vlm"].get("input_tokens", 0)
+            out_t = r["vlm"].get("output_tokens", 0)
+            r["vlm"]["price"] = calculate_price(in_t, out_t)
+
+        # Calculate total prices
+        total_price = calculate_price(total_input_tokens, total_output_tokens)
+
         # Save summary
         successful = sum(1 for r in results if r["vlm"]["success"])
         detected = sum(1 for r in results if r["yoloe"]["animal_detected"])
@@ -343,6 +368,9 @@ class V4FullVideoAnalyzer:
             "total_tokens": total_tokens,
             "total_input_tokens": total_input_tokens,
             "total_output_tokens": total_output_tokens,
+            "total_price": total_price,
+            "price_input_per_m": PRICE_INPUT_PER_M,
+            "price_output_per_m": PRICE_OUTPUT_PER_M,
             "elapsed_seconds": round(elapsed, 2),
             "context": context,
             "results": results,
@@ -364,6 +392,7 @@ class V4FullVideoAnalyzer:
         print(f"Frames with animal detected:    {detected}")
         print(f"Frames described successfully:  {successful}")
         print(f"Total tokens:                    {total_tokens} (in:{total_input_tokens} + out:{total_output_tokens})")
+        print(f"Total cost:                      ${total_price['total_cost']:.4f} (in:${total_price['input_cost']:.4f} + out:${total_price['output_cost']:.4f})")
         print(f"Total time:                     {elapsed:.1f}s")
         print(f"Avg time per frame:             {elapsed/len(frames):.1f}s")
         print("=" * 60)
