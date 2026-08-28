@@ -162,9 +162,9 @@ class V3FirstFrameAnalyzer:
 
     def describe_with_qwen(self, frame: np.ndarray, context: str = "") -> Dict:
         """Send the annotated frame to Qwen 3.8 Flash for description."""
-        # Resize for speed
+        # Resize aggressively to avoid rate limits / timeouts
         h, w = frame.shape[:2]
-        max_dim = 1024
+        max_dim = 512  # Smaller = faster, more reliable
         if max(h, w) > max_dim:
             scale = max_dim / max(h, w)
             new_w, new_h = int(w * scale), int(h * scale)
