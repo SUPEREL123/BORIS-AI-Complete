@@ -37,7 +37,7 @@ OUTPUT_DIR = BORIS_AI_AGENT_DIR / "v4_results"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
-QWEN_MODEL = "qwen/qwen3.8-flash"
+QWEN_MODEL = "mistralai/mistral-small-3.2-24b-instruct"
 CONF_THRESHOLD = 0.1
 FPS_TARGET = 1  # 1 frame per second
 
@@ -305,6 +305,12 @@ class V4FullVideoAnalyzer:
                 "vlm": vlm,
                 "annotated_frame": str(frame_path),
             })
+
+            # Pause between frames to avoid rate limits
+            if i < len(frames) - 1:
+                pause = 10  # seconds
+                print(f"  ⏸️  Pausing {pause}s...")
+                time.sleep(pause)
 
         elapsed = time.time() - start_time
 
