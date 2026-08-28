@@ -4,7 +4,7 @@ V4 Results Viewer (Port 5003)
 Simple web UI to display V4.py results (annotated frames + descriptions).
 """
 
-from flask import Flask, jsonify, render_template_string, send_from_directory
+from flask import Flask, jsonify, render_template_string, send_from_directory, request
 from pathlib import Path
 import json
 
