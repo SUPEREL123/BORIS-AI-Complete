@@ -151,10 +151,95 @@ HTML = """
             padding: 40px;
             color: #999;
         }
+
+        /* Upload section */
+        .upload-section {
+            max-width: 1200px;
+            margin: 0 auto 30px;
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        .upload-section h2 {
+            margin-bottom: 15px;
+            color: #333;
+            font-size: 1.2em;
+        }
+        .upload-form {
+            display: grid;
+            grid-template-columns: 2fr 2fr 1fr auto;
+            gap: 10px;
+            align-items: center;
+        }
+        .upload-form input {
+            padding: 10px;
+            border: 2px solid #e0e0e0;
+            border-radius: 6px;
+            font-size: 0.95em;
+        }
+        .upload-form input[type="file"] {
+            padding: 8px;
+        }
+        .upload-form button {
+            padding: 10px 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+            font-size: 0.95em;
+            white-space: nowrap;
+        }
+        .upload-form button:hover:not(:disabled) {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 10px rgba(102, 126, 234, 0.3);
+        }
+        .upload-form button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .upload-status {
+            margin-top: 12px;
+            padding: 10px;
+            border-radius: 6px;
+            font-size: 0.9em;
+            display: none;
+        }
+        .upload-status.show { display: block; }
+        .upload-status.info { background: #d1ecf1; color: #0c5460; }
+        .upload-status.success { background: #d4edda; color: #155724; }
+        .upload-status.error { background: #f8d7da; color: #721c24; }
+        .upload-progress {
+            margin-top: 8px;
+            height: 6px;
+            background: #e0e0e0;
+            border-radius: 3px;
+            overflow: hidden;
+        }
+        .upload-progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            width: 0%;
+            transition: width 0.3s;
+        }
     </style>
 </head>
 <body>
     <h1>🎬 V4 Results Viewer</h1>
+
+    <div class="upload-section">
+        <h2>📤 Upload & Process New Video</h2>
+        <div class="upload-form">
+            <input type="file" id="videoFile" accept="video/*">
+            <input type="text" id="contextInput" placeholder="Context (optional, e.g. 'elephant drinking water')">
+            <input type="number" id="fpsInput" min="0.1" max="10" step="0.1" value="1.0" placeholder="FPS">
+            <button id="uploadBtn" onclick="uploadVideo()">🚀 Upload & Process</button>
+        </div>
+        <div id="uploadStatus" class="upload-status"></div>
+    </div>
+
     <div class="video-list" id="videoList">
         <div class="empty">Loading...</div>
     </div>
@@ -233,6 +318,70 @@ HTML = """
             }
         }
 
+        // Upload & process video
+        async function uploadVideo() {
+            const fileInput = document.getElementById('videoFile');
+            const contextInput = document.getElementById('contextInput');
+            const fpsInput = document.getElementById('fpsInput');
+            const btn = document.getElementById('uploadBtn');
+            const status = document.getElementById('uploadStatus');
+
+            if (!fileInput.files[0]) {
+                status.className = 'upload-status show error';
+                status.textContent = '⚠️ Please select a video file';
+                return;
+            }
+
+            btn.disabled = true;
+            btn.textContent = '⏳ Processing...';
+            status.className = 'upload-status show info';
+            status.innerHTML = `📤 Uploading ${fileInput.files[0].name}...<div class="upload-progress"><div class="upload-progress-bar" id="uploadBar"></div></div>`;
+
+            try {
+                const formData = new FormData();
+                formData.append('video', fileInput.files[0]);
+                formData.append('context', contextInput.value);
+                formData.append('fps', fpsInput.value);
+
+                // Simulate upload progress
+                let prog = 0;
+                const bar = document.getElementById('uploadBar');
+                const progInterval = setInterval(() => {
+                    prog = Math.min(prog + 10, 90);
+                    if (bar) bar.style.width = prog + '%';
+                }, 200);
+
+                const response = await fetch('/api/process', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                clearInterval(progInterval);
+                if (bar) bar.style.width = '100%';
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error || 'Processing failed');
+                }
+
+                status.className = 'upload-status show success';
+                status.innerHTML = `✅ Done! Processed ${data.frames_sampled} frames in ${data.elapsed_seconds}s. <a href="#" onclick="loadResults(); return false;">Refresh to view results</a>`;
+
+                // Reload results
+                setTimeout(() => loadResults(), 1000);
+
+            } catch (error) {
+                status.className = 'upload-status show error';
+                status.innerHTML = `❌ Error: ${error.message}`;
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '🚀 Upload & Process';
+                // Reset file input
+                fileInput.value = '';
+            }
+        }
+
         loadResults();
     </script>
 </body>
@@ -265,6 +414,55 @@ def get_results():
 def serve_frame(filename):
     """Serve annotated frame images."""
     return send_from_directory(str(RESULTS_DIR), filename)
+
+
+@app.route("/api/process", methods=["POST"])
+def process_video():
+    """Upload video and run V4 pipeline on it."""
+    if "video" not in request.files:
+        return jsonify({"error": "No video file uploaded"}), 400
+
+    video_file = request.files["video"]
+    if not video_file.filename:
+        return jsonify({"error": "Empty filename"}), 400
+
+    context = request.form.get("context", "")
+    try:
+        fps = float(request.form.get("fps", 1.0))
+    except ValueError:
+        fps = 1.0
+
+    # Save uploaded video
+    import uuid
+    unique_id = uuid.uuid4().hex[:8]
+    original_ext = Path(video_file.filename).suffix or ".mp4"
+    saved_filename = f"upload_{unique_id}{original_ext}"
+    saved_path = BORIS_AI_AGENT_DIR / saved_filename
+    video_file.save(str(saved_path))
+    print(f"📤 Saved uploaded video: {saved_path}")
+
+    # Run V4 pipeline
+    try:
+        import V4
+        analyzer = V4.V4FullVideoAnalyzer()
+        result = analyzer.analyze_video(saved_path, context=context, target_fps=fps)
+
+        if "error" in result:
+            return jsonify({"error": result["error"]}), 500
+
+        return jsonify({
+            "success": True,
+            "video_name": result.get("video_name"),
+            "frames_sampled": result.get("frames_sampled"),
+            "elapsed_seconds": result.get("elapsed_seconds"),
+            "frames_described_successfully": result.get("frames_described_successfully"),
+            "total_tokens": result.get("total_tokens"),
+        })
+
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return jsonify({"error": str(e)}), 500
 
 
 if __name__ == "__main__":
