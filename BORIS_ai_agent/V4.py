@@ -227,13 +227,19 @@ class V4FullVideoAnalyzer:
             )
             content = response.choices[0].message.content
             description = (content or "").strip()
-            tokens = response.usage.total_tokens if response.usage else 0
+
+            # Capture input/output token breakdown
+            input_tokens = response.usage.prompt_tokens if response.usage else 0
+            output_tokens = response.usage.completion_tokens if response.usage else 0
+            total_tokens = response.usage.total_tokens if response.usage else 0
 
             return {
                 "description": description,
                 "success": bool(description),
                 "model": QWEN_MODEL,
-                "tokens": tokens,
+                "tokens": total_tokens,
+                "input_tokens": input_tokens,
+                "output_tokens": output_tokens,
                 "error": None,
             }
         except Exception as e:
@@ -242,6 +248,8 @@ class V4FullVideoAnalyzer:
                 "success": False,
                 "model": QWEN_MODEL,
                 "tokens": 0,
+                "input_tokens": 0,
+                "output_tokens": 0,
                 "error": str(e),
             }
 
@@ -265,6 +273,8 @@ class V4FullVideoAnalyzer:
         # Step 2 & 3: YOLOE + Qwen on each frame
         results = []
         total_tokens = 0
+        total_input_tokens = 0
+        total_output_tokens = 0
         start_time = time.time()
 
         for i, (frame, frame_idx, time_sec) in enumerate(zip(frames, indices, timestamps)):
@@ -286,9 +296,13 @@ class V4FullVideoAnalyzer:
 
             # Qwen VLM
             vlm = self.describe_with_qwen(annotated, context=context)
-            total_tokens += vlm["tokens"]
+            total_tokens += vlm.get("tokens", 0)
+            total_input_tokens += vlm.get("input_tokens", 0)
+            total_output_tokens += vlm.get("output_tokens", 0)
             if vlm["success"]:
-                print(f"  Qwen: {vlm['description'][:80]}...")
+                in_t = vlm.get("input_tokens", 0)
+                out_t = vlm.get("output_tokens", 0)
+                print(f"  Qwen: {vlm['description'][:80]}... [in:{in_t} out:{out_t}]")
             else:
                 err_msg = vlm.get("error") or "unknown"
                 print(f"  Qwen: ❌ {str(err_msg)[:80]}")
@@ -327,6 +341,8 @@ class V4FullVideoAnalyzer:
             "frames_with_animal": detected,
             "frames_described_successfully": successful,
             "total_tokens": total_tokens,
+            "total_input_tokens": total_input_tokens,
+            "total_output_tokens": total_output_tokens,
             "elapsed_seconds": round(elapsed, 2),
             "context": context,
             "results": results,
@@ -347,7 +363,7 @@ class V4FullVideoAnalyzer:
         print(f"Frames sampled (at {target_fps} fps):  {len(frames)}")
         print(f"Frames with animal detected:    {detected}")
         print(f"Frames described successfully:  {successful}")
-        print(f"Total tokens used:              {total_tokens}")
+        print(f"Total tokens:                    {total_tokens} (in:{total_input_tokens} + out:{total_output_tokens})")
         print(f"Total time:                     {elapsed:.1f}s")
         print(f"Avg time per frame:             {elapsed/len(frames):.1f}s")
         print("=" * 60)

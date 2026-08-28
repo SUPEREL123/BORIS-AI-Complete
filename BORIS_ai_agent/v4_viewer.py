@@ -111,6 +111,41 @@ HTML = """
             background: #fee;
             color: #c62828;
         }
+        .frame-tokens {
+            margin-top: 8px;
+            display: flex;
+            gap: 8px;
+            font-size: 0.75em;
+            color: #666;
+        }
+        .frame-tokens .token-in {
+            color: #1976d2;
+            font-weight: 600;
+        }
+        .frame-tokens .token-out {
+            color: #f57c00;
+            font-weight: 600;
+        }
+        .frame-tokens .token-total {
+            color: #555;
+            font-weight: 700;
+            margin-left: auto;
+        }
+        .token-stats {
+            margin-top: 8px;
+        }
+        .token-stats .token-in {
+            background: #e3f2fd;
+            color: #1565c0;
+        }
+        .token-stats .token-out {
+            background: #fff3e0;
+            color: #e65100;
+        }
+        .token-stats .token-total {
+            background: #f3e5f5;
+            color: #6a1b9a;
+        }
         .empty {
             text-align: center;
             padding: 40px;
@@ -154,8 +189,12 @@ HTML = """
                                 <span class="stat">${total} frames @ ${video.target_fps} fps</span>
                                 <span class="stat">🐾 ${detected} detected</span>
                                 <span class="stat">🤖 ${successful} described</span>
-                                <span class="stat">📊 ${video.total_tokens} tokens</span>
                                 <span class="stat">⏱️ ${video.elapsed_seconds}s</span>
+                            </div>
+                            <div class="video-stats token-stats">
+                                <span class="stat token-in">📥 Input: ${video.total_input_tokens || 0} tokens</span>
+                                <span class="stat token-out">📤 Output: ${video.total_output_tokens || 0} tokens</span>
+                                <span class="stat token-total">📊 Total: ${video.total_tokens || 0} tokens</span>
                             </div>
                         </div>
                         <div class="frames-grid">
@@ -174,6 +213,11 @@ HTML = """
                                     <div class="frame-time">⏱️ ${frame.time_str} • Frame ${frame.frame_index}</div>
                                     <div class="frame-animal">🐾 ${animal} (conf: ${frame.yoloe.confidence.toFixed(2)})</div>
                                     <div class="frame-action ${isError ? 'error' : ''}">${action}</div>
+                                    <div class="frame-tokens">
+                                        <span class="token-in">📥 ${frame.vlm.input_tokens || 0}</span>
+                                        <span class="token-out">📤 ${frame.vlm.output_tokens || 0}</span>
+                                        <span class="token-total">Σ ${frame.vlm.tokens || 0}</span>
+                                    </div>
                                 </div>
                             </div>
                         `;
