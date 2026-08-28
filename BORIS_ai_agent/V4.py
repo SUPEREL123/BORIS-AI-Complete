@@ -197,8 +197,9 @@ class V4FullVideoAnalyzer:
         frame_b64 = base64.b64encode(buffer.tobytes()).decode()
 
         prompt = (
-            "Describe what you see in 1-2 concise sentences. "
-            "Focus on: actions, movements, posture, and notable details. Be specific."
+            "What animal and what action? "
+            "Answer in this format: [animal] [action]. "
+            "Use simple words. No adjectives. Example: 'lion walking'"
         )
         if context:
             prompt += f"\n\nContext: {context}"

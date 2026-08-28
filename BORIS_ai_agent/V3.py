@@ -177,9 +177,9 @@ class V3FirstFrameAnalyzer:
         frame_b64 = base64.b64encode(buffer.tobytes()).decode()
 
         prompt = (
-            "Analyze this image and describe what you see in 1-2 concise sentences. "
-            "Focus on: what animal is shown, what it's doing, its posture, and any notable details. "
-            "Be specific and observational."
+            "What animal and what action? "
+            "Answer in this format: [animal] [action]. "
+            "Use simple words. No adjectives. Example: 'lion walking'"
         )
         if context:
             prompt += f"\n\nContext: {context}"
