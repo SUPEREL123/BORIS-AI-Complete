@@ -349,7 +349,7 @@ HTML = """
         <div class="step disabled" id="step3">
             <div class="step-header">
                 <div class="step-number">3</div>
-                <div class="step-title">🤖 AI Animal Detection</div>
+                <div class="step-title">🤖 Action Detection</div>
             </div>
             <div id="vlmSection">
                 <p style="color: #666; margin-bottom: 15px;">
