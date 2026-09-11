@@ -215,7 +215,7 @@ HTML = """
             display: block;
         }
         .descriptions-list {
-            max-height: 400px;
+            max-height: 500px;
             overflow-y: auto;
             margin: 15px 0;
             padding: 10px;
@@ -223,11 +223,36 @@ HTML = """
             border-radius: 6px;
         }
         .description-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
             padding: 8px;
-            margin-bottom: 8px;
+            margin-bottom: 10px;
             background: white;
             border-left: 3px solid #667eea;
             border-radius: 4px;
+        }
+        .description-frame {
+            width: 120px;
+            height: 80px;
+            object-fit: cover;
+            border-radius: 4px;
+            background: #000;
+            flex-shrink: 0;
+        }
+        .description-text {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            flex: 1;
+        }
+        .description-text strong {
+            color: #333;
+            font-size: 1em;
+        }
+        .description-time {
+            color: #888;
+            font-size: 0.85em;
         }
         .description-item p {
             margin: 5px 0 0 0;
@@ -491,8 +516,11 @@ HTML = """
                 descriptionsHtml = '<div class="descriptions-list">' +
                     data.descriptions.map((d, i) =>
                         `<div class="description-item">
-                            <strong>Second ${d.second} (${d.time_str}):</strong>
-                            <p>${d.description}</p>
+                            <img class="description-frame" src="/frame/${d.frame_filename}" alt="frame at ${d.time_str}">
+                            <div class="description-text">
+                                <strong>${d.description}</strong>
+                                <span class="description-time">⏱️ Second ${d.second} (${d.time_str})</span>
+                            </div>
                         </div>`
                     ).join('') + '</div>';
             }
@@ -679,6 +707,11 @@ def run_vlm_detection(video_path: Path, animal_name: str, seconds_interval: int 
             f"Use simple words. No adjectives. Example: '{animal_name} walking'"
         )
 
+        # Save the frame image to disk so the UI can display it
+        frame_filename = f"vlm_frame_{video_path.stem.replace('segmented_', '')}_{int(target_sec)}s.jpg"
+        frame_save_path = RESULTS_DIR / frame_filename
+        cv2.imwrite(str(frame_save_path), frame_resized, [cv2.IMWRITE_JPEG_QUALITY, 85])
+
         try:
             response = client.chat.completions.create(
                 model=VLM_MODEL,
@@ -710,6 +743,7 @@ def run_vlm_detection(video_path: Path, animal_name: str, seconds_interval: int 
                 "time_str": time_str,
                 "second": target_sec,
                 "description": description,
+                "frame_filename": frame_filename,
                 "input_tokens": input_tokens,
                 "output_tokens": output_tokens,
                 "price": price,
@@ -728,6 +762,7 @@ def run_vlm_detection(video_path: Path, animal_name: str, seconds_interval: int 
                 "frame": frame_number,
                 "time_str": time_str,
                 "second": target_sec,
+                "frame_filename": frame_filename,
                 "description": f"[Error: {str(e)[:100]}]",
                 "input_tokens": 0,
                 "output_tokens": 0,
