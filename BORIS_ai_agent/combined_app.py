@@ -331,8 +331,8 @@ HTML = """
                     Click below to send sampled frames from the segmented video to <strong>Mistral Small 3.2 24B</strong> via OpenRouter for AI description.
                 </p>
                 <div class="form-group">
-                    <label for="frameInterval">Describe every N frames (e.g., 20 = every 20th frame):</label>
-                    <input type="number" id="frameInterval" min="1" value="20">
+                    <label for="frameInterval">Describe every N seconds (e.g., 2 = detect at 1st, 3rd, 5th... second, 1 frame per second):</label>
+                    <input type="number" id="frameInterval" min="1" value="2" step="1">
                 </div>
                 <div style="background: #fff3cd; padding: 10px; border-radius: 6px; margin-bottom: 15px; font-size: 0.85em;">
                     💰 <strong>Estimated cost:</strong> ~$0.0001 per frame
@@ -451,11 +451,11 @@ HTML = """
                 return;
             }
 
-            const frameInterval = parseInt(document.getElementById('frameInterval').value) || 20;
+            const secondsInterval = parseInt(document.getElementById('frameInterval').value) || 2;
             const btn = document.getElementById('vlmBtn');
             btn.disabled = true;
             btn.textContent = '⏳ Analyzing...';
-            showStatus('vlmStatus', `🤖 Sending frames to Mistral VLM (every ${frameInterval} frames)...`, 'info');
+            showStatus('vlmStatus', `🤖 Sending frames to Mistral VLM (every ${secondsInterval}s, 1 frame per second)...`, 'info');
 
             try {
                 const response = await fetch('/api/vlm_detect', {
@@ -463,7 +463,7 @@ HTML = """
                     headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify({
                         session_id: sessionId,
-                        frame_interval: frameInterval,
+                        seconds_interval: secondsInterval,
                         animal: document.getElementById('animalName').value || 'animal'
                     })
                 });
@@ -475,7 +475,7 @@ HTML = """
                 }
 
                 showVLMResult(data);
-                showStatus('vlmStatus', `✅ AI detection complete! Analyzed ${data.frames_analyzed} frames.`, 'success');
+                showStatus('vlmStatus', `✅ AI detection complete! Analyzed ${data.sampled_frames} frames.`, 'success');
 
             } catch (error) {
                 showStatus('vlmStatus', '❌ Error: ' + error.message, 'error');
@@ -491,7 +491,7 @@ HTML = """
                 descriptionsHtml = '<div class="descriptions-list">' +
                     data.descriptions.map((d, i) =>
                         `<div class="description-item">
-                            <strong>Frame ${d.frame_number} (${d.time_str}):</strong>
+                            <strong>Second ${d.second} (${d.time_str}):</strong>
                             <p>${d.description}</p>
                         </div>`
                     ).join('') + '</div>';
@@ -501,7 +501,7 @@ HTML = """
                 <div class="vlm-result">
                     <div class="vlm-summary">
                         <strong>📊 Summary:</strong> Analyzed ${data.sampled_frames} of ${data.total_frames} frames
-                        (every ${data.frame_interval} frames) in ${data.elapsed_seconds}s
+                        (every ${data.seconds_interval}s, 1 frame per second) in ${data.elapsed_seconds}s
                     </div>
                     ${descriptionsHtml}
                     <div class="vlm-price">
@@ -604,9 +604,13 @@ def run_yoloe_segmentation(video_path: Path, animal_name: str) -> Dict:
     }
 
 
-def run_vlm_detection(video_path: Path, animal_name: str, frame_interval: int = 20) -> Dict:
-    """Send sampled frames from video to VLM for description."""
-    print(f"🤖 Running VLM detection on {video_path.name} (every {frame_interval} frames)")
+def run_vlm_detection(video_path: Path, animal_name: str, seconds_interval: int = 2) -> Dict:
+    """Send sampled frames from video to VLM for description.
+
+    Samples 1 frame per second at every Nth second.
+    e.g. seconds_interval=2 → frames at 1st, 3rd, 5th... second.
+    """
+    print(f"🤖 Running VLM detection on {video_path.name} (every {seconds_interval}s, 1 frame per second)")
 
     if not OPENROUTER_API_KEY:
         return {"error": "OPENROUTER_API_KEY not set"}
@@ -618,104 +622,117 @@ def run_vlm_detection(video_path: Path, animal_name: str, frame_interval: int = 
 
     fps = cap.get(cv2.CAP_PROP_FPS)
     total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    duration = total_frames / fps if fps > 0 else 0
 
-    # Calculate frame interval
-    frame_step = max(1, int(round(fps / 1.0))) if frame_interval == 0 else frame_interval
+    # Build target timestamps: 1st, 3rd, 5th... second (if interval=2)
+    # i.e. second 1, 1+2, 1+2+2, ... up to duration
+    target_seconds = []
+    t = 1  # start at 1st second
+    while t <= duration:
+        target_seconds.append(t)
+        t += seconds_interval
 
-    # Sample frames
+    print(f"📹 Video: {fps:.2f} fps, {total_frames} frames, {duration:.1f}s duration")
+    print(f"📍 Will sample {len(target_seconds)} frames at seconds: {target_seconds}")
+
+    # Sample frames at each target second (1 frame per second)
     descriptions = []
     total_input_tokens = 0
     total_output_tokens = 0
     total_cost = 0.0
-    frame_count = 0
     sampled_count = 0
 
     client = OpenAI(base_url="https://openrouter.ai/api/v1", api_key=OPENROUTER_API_KEY)
 
     start_time = time.time()
 
-    while True:
+    for target_sec in target_seconds:
+        # Seek to the frame at this second
+        frame_number = int(target_sec * fps)
+        cap.set(cv2.CAP_PROP_POS_FRAMES, frame_number)
         ret, frame = cap.read()
         if not ret:
-            break
+            print(f"⚠️ Could not read frame at {target_sec}s (frame {frame_number}), skipping")
+            continue
 
-        frame_count += 1
+        minutes = int(target_sec // 60)
+        seconds = target_sec % 60
+        time_str = f"{minutes:02d}:{seconds:05.2f}"
 
-        # Sample every Nth frame
-        if frame_count % frame_step == 0:
-            time_sec = frame_count / fps if fps > 0 else 0
-            minutes = int(time_sec // 60)
-            seconds = time_sec % 60
-            time_str = f"{minutes:02d}:{seconds:05.2f}"
+        # Resize for speed
+        h, w = frame.shape[:2]
+        max_dim = 512
+        if max(h, w) > max_dim:
+            scale = max_dim / max(h, w)
+            frame_resized = cv2.resize(frame, (int(w * scale), int(h * scale)))
+        else:
+            frame_resized = frame
 
-            # Resize for speed
-            h, w = frame.shape[:2]
-            max_dim = 512
-            if max(h, w) > max_dim:
-                scale = max_dim / max(h, w)
-                frame_resized = cv2.resize(frame, (int(w * scale), int(h * scale)))
-            else:
-                frame_resized = frame
+        # Encode
+        _, buffer = cv2.imencode(".jpg", frame_resized, [cv2.IMWRITE_JPEG_QUALITY, 75])
+        img_b64 = base64.b64encode(buffer.tobytes()).decode()
 
-            # Encode
-            _, buffer = cv2.imencode(".jpg", frame_resized, [cv2.IMWRITE_JPEG_QUALITY, 75])
-            img_b64 = base64.b64encode(buffer.tobytes()).decode()
+        # Prompt
+        prompt = (
+            f"What animal and what action? "
+            f"Answer in this format: [animal] [action]. "
+            f"Use simple words. No adjectives. Example: '{animal_name} walking'"
+        )
 
-            # Prompt
-            prompt = (
-                f"What animal and what action? "
-                f"Answer in this format: [animal] [action]. "
-                f"Use simple words. No adjectives. Example: '{animal_name} walking'"
+        try:
+            response = client.chat.completions.create(
+                model=VLM_MODEL,
+                messages=[{
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": prompt},
+                        {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{img_b64}"}}
+                    ]
+                }],
+                max_tokens=80,
+                temperature=0.7,
+                timeout=60,
             )
 
-            try:
-                response = client.chat.completions.create(
-                    model=VLM_MODEL,
-                    messages=[{
-                        "role": "user",
-                        "content": [
-                            {"type": "text", "text": prompt},
-                            {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{img_b64}"}}
-                        ]
-                    }],
-                    max_tokens=80,
-                    temperature=0.7,
-                    timeout=60,
-                )
+            content = response.choices[0].message.content
+            description = (content or "").strip()
 
-                content = response.choices[0].message.content
-                description = (content or "").strip()
+            input_tokens = response.usage.prompt_tokens if response.usage else 0
+            output_tokens = response.usage.completion_tokens if response.usage else 0
+            price = calculate_price(input_tokens, output_tokens)
 
-                input_tokens = response.usage.prompt_tokens if response.usage else 0
-                output_tokens = response.usage.completion_tokens if response.usage else 0
-                price = calculate_price(input_tokens, output_tokens)
+            total_input_tokens += input_tokens
+            total_output_tokens += output_tokens
+            total_cost += price["total_cost"]
 
-                total_input_tokens += input_tokens
-                total_output_tokens += output_tokens
-                total_cost += price["total_cost"]
+            descriptions.append({
+                "frame": frame_number,
+                "time_str": time_str,
+                "second": target_sec,
+                "description": description,
+                "input_tokens": input_tokens,
+                "output_tokens": output_tokens,
+                "price": price,
+            })
 
-                descriptions.append({
-                    "frame": frame_count,
-                    "time_str": time_str,
-                    "description": description,
-                    "input_tokens": input_tokens,
-                    "output_tokens": output_tokens,
-                    "price": price,
-                })
+            sampled_count += 1
+            print(f"🤖 {time_str} (frame {frame_number}): {description} (${price['total_cost']:.5f})")
 
-                sampled_count += 1
-                print(f"🤖 Frame {frame_count} ({time_str}): {description} (${price['total_cost']:.5f})")
+            # 1-second pause between API calls to avoid rate limiting
+            if target_sec < target_seconds[-1]:
+                time.sleep(1)
 
-            except Exception as e:
-                print(f"❌ Frame {frame_count} failed: {e}")
-                descriptions.append({
-                    "frame": frame_count,
-                    "time_str": time_str,
-                    "description": f"[Error: {str(e)[:100]}]",
-                    "input_tokens": 0,
-                    "output_tokens": 0,
-                    "price": {"input_cost": 0, "output_cost": 0, "total_cost": 0},
-                })
+        except Exception as e:
+            print(f"❌ {time_str} (frame {frame_number}) failed: {e}")
+            descriptions.append({
+                "frame": frame_number,
+                "time_str": time_str,
+                "second": target_sec,
+                "description": f"[Error: {str(e)[:100]}]",
+                "input_tokens": 0,
+                "output_tokens": 0,
+                "price": {"input_cost": 0, "output_cost": 0, "total_cost": 0},
+            })
 
     cap.release()
 
@@ -725,7 +742,7 @@ def run_vlm_detection(video_path: Path, animal_name: str, frame_interval: int = 
         "descriptions": descriptions,
         "total_frames": total_frames,
         "sampled_frames": sampled_count,
-        "frame_interval": frame_step,
+        "seconds_interval": seconds_interval,
         "total_input_tokens": total_input_tokens,
         "total_output_tokens": total_output_tokens,
         "total_tokens": total_input_tokens + total_output_tokens,
@@ -775,10 +792,10 @@ def segment():
 
 @app.route("/api/vlm_detect", methods=["POST"])
 def vlm_detect():
-    """Run VLM detection on segmented video with frame interval."""
+    """Run VLM detection on segmented video with seconds interval."""
     data = request.get_json()
     session_id = data.get("session_id")
-    frame_interval = int(data.get("frame_interval", 20))
+    seconds_interval = int(data.get("seconds_interval", 2))
     animal_name = data.get("animal", "animal")
 
     if not session_id:
@@ -789,8 +806,8 @@ def vlm_detect():
     if not video_path.exists():
         return jsonify({"error": "Segmentation result not found. Please segment first."}), 404
 
-    # Run VLM on sampled frames
-    result = run_vlm_detection(video_path, animal_name, frame_interval)
+    # Run VLM on sampled frames (1 frame per second at every Nth second)
+    result = run_vlm_detection(video_path, animal_name, seconds_interval)
 
     if "error" in result:
         return jsonify(result), 500
