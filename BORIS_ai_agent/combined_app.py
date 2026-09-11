@@ -563,12 +563,21 @@ def run_yoloe_segmentation(video_path: Path, animal_name: str) -> Dict:
     if not cap.isOpened():
         return {"error": f"Could not open video: {video_path}"}
 
-    fps = cap.get(cv2.CAP_PROP_FPS)
+    original_fps = cap.get(cv2.CAP_PROP_FPS)
     total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
 
-    print(f"📹 Video: {width}x{height}, {fps:.2f} fps, {total_frames} frames")
+    # Downsample to 20 fps if original is higher (speeds up processing)
+    TARGET_FPS = 20.0
+    if original_fps > TARGET_FPS:
+        frame_step = max(1, int(round(original_fps / TARGET_FPS)))
+        fps = TARGET_FPS
+        print(f"📹 Video: {width}x{height}, {original_fps:.2f} fps → downsampled to {fps:.2f} fps (every {frame_step} frames)")
+    else:
+        frame_step = 1
+        fps = original_fps
+        print(f"📹 Video: {width}x{height}, {fps:.2f} fps, {total_frames} frames")
 
     # Create output video writer
     session_id = uuid.uuid4().hex[:8]
@@ -582,8 +591,9 @@ def run_yoloe_segmentation(video_path: Path, animal_name: str) -> Dict:
         fourcc = cv2.VideoWriter_fourcc(*'mp4v')
         out = cv2.VideoWriter(str(output_path), fourcc, fps, (width, height))
 
-    # Process each frame
+    # Process each frame (skipping frames if downsampling)
     frame_count = 0
+    processed_count = 0
     detected_count = 0
     confidences = []
 
@@ -593,6 +603,12 @@ def run_yoloe_segmentation(video_path: Path, animal_name: str) -> Dict:
             break
 
         frame_count += 1
+
+        # Skip frames if downsampling
+        if frame_step > 1 and (frame_count - 1) % frame_step != 0:
+            continue
+
+        processed_count += 1
 
         # Run YOLOE on this frame
         results = model.predict(frame, conf=0.15, verbose=False)
@@ -614,18 +630,20 @@ def run_yoloe_segmentation(video_path: Path, animal_name: str) -> Dict:
 
     # Calculate stats
     avg_conf = sum(confidences) / len(confidences) if confidences else 0
-    duration = total_frames / fps if fps > 0 else 0
+    duration = total_frames / original_fps if original_fps > 0 else 0
 
-    print(f"✅ Segmentation complete: {detected_count}/{total_frames} frames detected, avg conf: {avg_conf:.3f}")
+    print(f"✅ Segmentation complete: {detected_count}/{processed_count} frames detected (of {total_frames} total), avg conf: {avg_conf:.3f}")
 
     return {
         "session_id": session_id,
         "animal": animal_name,
         "video_filename": output_filename,
         "total_frames": total_frames,
+        "processed_frames": processed_count,
         "detected_frames": detected_count,
         "avg_confidence": round(avg_conf, 3),
         "fps": round(fps, 2),
+        "original_fps": round(original_fps, 2),
         "duration": round(duration, 2),
         "width": width,
         "height": height,
