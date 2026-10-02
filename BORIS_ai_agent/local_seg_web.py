@@ -306,6 +306,123 @@ HTML_TEMPLATE = '''
         .refresh-btn:hover {
             background: #5a6268;
         }
+        
+        /* Timeline styles */
+        .timeline-container {
+            margin-top: 20px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 10px;
+            display: none;
+        }
+        
+        .timeline-container.show {
+            display: block;
+        }
+        
+        .timeline-container h4 {
+            margin-bottom: 15px;
+            color: #333;
+        }
+        
+        .timeline-bar {
+            position: relative;
+            width: 100%;
+            height: 40px;
+            background: #ff4444;
+            border-radius: 8px;
+            overflow: hidden;
+            cursor: pointer;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .timeline-segment {
+            position: absolute;
+            height: 100%;
+            background: #28a745;
+            transition: opacity 0.2s;
+        }
+        
+        .timeline-segment:hover {
+            opacity: 0.8;
+        }
+        
+        .timeline-cursor {
+            position: absolute;
+            top: -5px;
+            width: 3px;
+            height: 50px;
+            background: #333;
+            pointer-events: none;
+            display: none;
+        }
+        
+        .timeline-cursor.show {
+            display: block;
+        }
+        
+        .timeline-labels {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 8px;
+            font-size: 0.85em;
+            color: #666;
+        }
+        
+        .timeline-legend {
+            display: flex;
+            gap: 20px;
+            margin-top: 15px;
+            font-size: 0.9em;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 4px;
+        }
+        
+        .legend-red {
+            background: #ff4444;
+        }
+        
+        .legend-green {
+            background: #28a745;
+        }
+        
+        .timeline-stats {
+            margin-top: 15px;
+            padding: 10px;
+            background: white;
+            border-radius: 8px;
+            font-size: 0.9em;
+        }
+        
+        .timeline-stats p {
+            margin-bottom: 5px;
+        }
+        
+        .excel-download-btn {
+            display: inline-block;
+            margin-top: 15px;
+            padding: 10px 25px;
+            background: #217346;
+            color: white;
+            text-decoration: none;
+            border-radius: 8px;
+            font-weight: 600;
+            transition: background 0.3s;
+        }
+        
+        .excel-download-btn:hover {
+            background: #1a5c38;
+        }
     </style>
 </head>
 <body>
@@ -320,6 +437,12 @@ HTML_TEMPLATE = '''
         <div class="form-group">
             <label for="animalName">Animal Name:</label>
             <input type="text" id="animalName" placeholder="e.g., panda, elephant, dog..." required>
+        </div>
+        
+        <div class="form-group">
+            <label for="minGapFrames">Ignore Short Gaps (frames without detection):</label>
+            <input type="number" id="minGapFrames" min="0" max="100" value="5" placeholder="e.g., 5">
+            <small style="color: #666; font-size: 0.85em;">If a gap without detection is shorter than this, it will be treated as detected (default: 5)</small>
         </div>
         
         <button id="segmentBtn" onclick="startSegmentation()">Start Segmentation</button>
@@ -345,6 +468,29 @@ HTML_TEMPLATE = '''
             <a id="downloadBtn" class="download-btn" href="#" download>Download Segmented Video</a>
         </div>
         
+        <div id="timelineContainer" class="timeline-container">
+            <h4>📊 Detection Timeline</h4>
+            <div class="timeline-bar" id="timelineBar">
+                <div class="timeline-cursor" id="timelineCursor"></div>
+            </div>
+            <div class="timeline-labels">
+                <span id="timelineStart">0:00</span>
+                <span id="timelineEnd">0:00</span>
+            </div>
+            <div class="timeline-legend">
+                <div class="legend-item">
+                    <div class="legend-color legend-red"></div>
+                    <span>No Animal Detected</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color legend-green"></div>
+                    <span>Animal Detected</span>
+                </div>
+            </div>
+            <div class="timeline-stats" id="timelineStats"></div>
+            <a id="excelDownloadBtn" class="excel-download-btn" href="#" download>📊 Download Excel Report</a>
+        </div>
+        
         <div class="history-container">
             <h3>📁 Past Segmentation Results</h3>
             <button class="refresh-btn" onclick="loadHistory()">🔄 Refresh History</button>
@@ -358,6 +504,7 @@ HTML_TEMPLATE = '''
         async function startSegmentation() {
             const videoFile = document.getElementById('videoFile').files[0];
             const animalName = document.getElementById('animalName').value.trim();
+            const minGapFrames = parseInt(document.getElementById('minGapFrames').value) || 5;
             const statusDiv = document.getElementById('status');
             const segmentBtn = document.getElementById('segmentBtn');
             const resultContainer = document.getElementById('resultContainer');
@@ -416,7 +563,8 @@ HTML_TEMPLATE = '''
                     },
                     body: JSON.stringify({
                         video_name: uploadData.video_name,
-                        animal: animalName
+                        animal: animalName,
+                        min_gap_frames: minGapFrames
                     })
                 });
                 
@@ -483,6 +631,7 @@ HTML_TEMPLATE = '''
             const animalNameDisplay = document.getElementById('animalNameDisplay');
             const outputFileName = document.getElementById('outputFileName');
             const downloadBtn = document.getElementById('downloadBtn');
+            const excelDownloadBtn = document.getElementById('excelDownloadBtn');
             
             inputVideoName.textContent = data.input_video;
             animalNameDisplay.textContent = data.animal;
@@ -498,10 +647,109 @@ HTML_TEMPLATE = '''
             // Set download link
             downloadBtn.href = videoUrl;
             
+            // Set Excel download link
+            if (data.excel_file) {
+                excelDownloadBtn.href = '/download_excel/' + data.excel_file;
+                excelDownloadBtn.style.display = 'inline-block';
+            } else {
+                excelDownloadBtn.style.display = 'none';
+            }
+            
             resultContainer.classList.add('show');
+            
+            // Show timeline
+            if (data.timeline_data) {
+                showTimeline(data.timeline_data, resultVideo);
+            } else if (data.timeline_file) {
+                // Load timeline from file (for history items)
+                fetch('/api/timeline/' + data.timeline_file)
+                    .then(r => r.json())
+                    .then(timelineData => showTimeline(timelineData, resultVideo))
+                    .catch(err => console.error('Error loading timeline:', err));
+            }
             
             // Refresh history to show the new result
             loadHistory();
+        }
+        
+        function showTimeline(timelineData, videoElement) {
+            const timelineContainer = document.getElementById('timelineContainer');
+            const timelineBar = document.getElementById('timelineBar');
+            const timelineCursor = document.getElementById('timelineCursor');
+            const timelineStart = document.getElementById('timelineStart');
+            const timelineEnd = document.getElementById('timelineEnd');
+            const timelineStats = document.getElementById('timelineStats');
+            
+            // Validate timeline data
+            if (!timelineData || !timelineData.segments || !timelineData.duration) {
+                timelineContainer.classList.remove('show');
+                return;
+            }
+            
+            // Clear existing segments (keep cursor)
+            const existingSegments = timelineBar.querySelectorAll('.timeline-segment');
+            existingSegments.forEach(s => s.remove());
+            
+            const duration = timelineData.duration;
+            
+            // Format time helper
+            function formatTime(sec) {
+                const m = Math.floor(sec / 60);
+                const s = (sec % 60).toFixed(1);
+                return m + ':' + s.padStart(4, '0');
+            }
+            
+            // Set labels
+            timelineStart.textContent = formatTime(0);
+            timelineEnd.textContent = formatTime(duration);
+            
+            // Add segments
+            timelineData.segments.forEach(function(seg) {
+                if (seg.detected) {
+                    const segment = document.createElement('div');
+                    segment.className = 'timeline-segment';
+                    const leftPercent = (seg.start / duration) * 100;
+                    const widthPercent = ((seg.end - seg.start) / duration) * 100;
+                    segment.style.left = leftPercent + '%';
+                    segment.style.width = widthPercent + '%';
+                    segment.title = formatTime(seg.start) + ' - ' + formatTime(seg.end) + ' (Detected)';
+                    timelineBar.appendChild(segment);
+                }
+            });
+            
+            // Show stats
+            const detectionCount = timelineData.detection_count;
+            const totalCount = timelineData.total_count;
+            const detectionPercent = totalCount > 0 ? ((detectionCount / totalCount) * 100).toFixed(1) : 0;
+            const detectionDuration = timelineData.segments
+                .filter(s => s.detected)
+                .reduce((sum, s) => sum + (s.end - s.start), 0);
+            
+            timelineStats.innerHTML = 
+                '<p><strong>Animal:</strong> ' + timelineData.animal + '</p>' +
+                '<p><strong>FPS:</strong> ' + timelineData.fps.toFixed(2) + '</p>' +
+                '<p><strong>Total Duration:</strong> ' + formatTime(duration) + '</p>' +
+                '<p><strong>Frames with Detection:</strong> ' + detectionCount + ' / ' + totalCount + ' (' + detectionPercent + '%)</p>' +
+                '<p><strong>Time with Detection:</strong> ' + formatTime(detectionDuration) + '</p>';
+            
+            // Show timeline
+            timelineContainer.classList.add('show');
+            
+            // Sync cursor with video playback
+            videoElement.ontimeupdate = function() {
+                const currentTime = videoElement.currentTime;
+                const percent = (currentTime / duration) * 100;
+                timelineCursor.style.left = percent + '%';
+                timelineCursor.classList.add('show');
+            };
+            
+            // Click on timeline to seek
+            timelineBar.onclick = function(e) {
+                const rect = timelineBar.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const percent = x / rect.width;
+                videoElement.currentTime = percent * duration;
+            };
         }
         
         // Load history of past segmentation results
@@ -546,6 +794,7 @@ HTML_TEMPLATE = '''
                         const animalNameDisplay = document.getElementById('animalNameDisplay');
                         const outputFileName = document.getElementById('outputFileName');
                         const downloadBtn = document.getElementById('downloadBtn');
+                        const excelDownloadBtn = document.getElementById('excelDownloadBtn');
                         
                         inputVideoName.textContent = 'N/A (from history)';
                         animalNameDisplay.textContent = video.animal;
@@ -555,6 +804,32 @@ HTML_TEMPLATE = '''
                         downloadBtn.href = '/segmented_video/' + video.filename;
                         resultContainer.classList.add('show');
                         resultContainer.scrollIntoView({ behavior: 'smooth' });
+                        
+                        // Try to load timeline and Excel for this video
+                        const sessionId = video.filename.replace('segmented_', '').replace('.mp4', '');
+                        const timelineFile = 'timeline_' + sessionId + '.json';
+                        const excelFile = 'detection_' + sessionId + '.xlsx';
+                        
+                        // Load timeline
+                        fetch('/api/timeline/' + timelineFile)
+                            .then(r => r.json())
+                            .then(timelineData => showTimeline(timelineData, resultVideo))
+                            .catch(err => {
+                                console.error('Error loading timeline:', err);
+                                document.getElementById('timelineContainer').classList.remove('show');
+                            });
+                        
+                        // Set Excel download link
+                        fetch('/download_excel/' + excelFile, { method: 'HEAD' })
+                            .then(r => {
+                                if (r.ok) {
+                                    excelDownloadBtn.href = '/download_excel/' + excelFile;
+                                    excelDownloadBtn.style.display = 'inline-block';
+                                } else {
+                                    excelDownloadBtn.style.display = 'none';
+                                }
+                            })
+                            .catch(() => { excelDownloadBtn.style.display = 'none'; });
                     });
                     
                     historyList.appendChild(item);
@@ -675,6 +950,59 @@ def upload_video():
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
+def merge_short_gaps(segments, min_gap_frames=5):
+    """
+    Merge short "not detected" segments if they are <= min_gap_frames frames.
+    These short gaps are likely just flickering detections, not actual absences.
+    """
+    if not segments or min_gap_frames <= 0:
+        return segments
+    
+    # First pass: merge short gaps backward into previous detected segment
+    merged = []
+    for seg in segments:
+        if seg['detected']:
+            merged.append(seg)
+        else:
+            seg_frames = seg['end_frame'] - seg['start_frame'] + 1
+            if seg_frames <= min_gap_frames and merged and merged[-1]['detected']:
+                # Extend previous detected segment to cover this gap
+                merged[-1]['end'] = seg['end']
+                merged[-1]['end_frame'] = seg['end_frame']
+            else:
+                merged.append(seg)
+    
+    # Second pass: merge short gaps forward into next detected segment
+    final = []
+    i = 0
+    while i < len(merged):
+        seg = merged[i]
+        if not seg['detected']:
+            seg_frames = seg['end_frame'] - seg['start_frame'] + 1
+            # Check if next segment is detected AND this gap is short
+            if i + 1 < len(merged) and merged[i+1]['detected'] and seg_frames <= min_gap_frames:
+                # Merge this gap with the next detected segment
+                if final and final[-1]['detected']:
+                    # Already merged with previous; just skip
+                    i += 1
+                    continue
+                else:
+                    # Create a merged segment that includes the gap
+                    combined = {
+                        'start': seg['start'],
+                        'end': merged[i+1]['end'],
+                        'start_frame': seg['start_frame'],
+                        'end_frame': merged[i+1]['end_frame'],
+                        'detected': True
+                    }
+                    final.append(combined)
+                    i += 2
+                    continue
+        final.append(seg)
+        i += 1
+    
+    return final
+
 @app.route('/api/segment', methods=['POST'])
 def segment_video():
     """Handle segmentation request - save to folder but serve via streaming endpoint"""
@@ -686,6 +1014,7 @@ def segment_video():
         
         video_name = data.get('video_name')
         animal = data.get('animal', 'animal')
+        min_gap_frames = int(data.get('min_gap_frames', 5))
         
         if not video_name:
             return jsonify({'error': 'No video name provided'}), 400
@@ -749,12 +1078,18 @@ def segment_video():
         progress_interval = max(1, total_frames // 10)  # Update every 10%
         last_progress = 0
         
+        # Track detection timestamps for Excel and timeline
+        detection_data = []  # List of {frame, time_sec, time_str, detected, confidence}
+        
         while True:
             ret, frame = cap.read()
             if not ret:
                 break
             
             frame_count += 1
+            
+            # Calculate time in video
+            time_sec = frame_count / fps if fps > 0 else 0
             
             # Run YOLOE prediction on this frame
             results = model.predict(
@@ -765,6 +1100,27 @@ def segment_video():
             
             # Get the annotated frame
             annotated_frame = results[0].plot()
+            
+            # Check if animal was detected
+            detected = len(results[0].boxes) > 0
+            confidence = 0.0
+            if detected:
+                # Get max confidence
+                confidence = float(results[0].boxes.conf.max())
+            
+            # Format time as MM:SS.mmm
+            minutes = int(time_sec // 60)
+            seconds = time_sec % 60
+            time_str = f"{minutes:02d}:{seconds:06.3f}"
+            
+            # Store detection data
+            detection_data.append({
+                'frame': frame_count,
+                'time_sec': round(time_sec, 3),
+                'time_str': time_str,
+                'detected': detected,
+                'confidence': round(confidence, 3)
+            })
             
             # Write frame to output video
             out.write(annotated_frame)
@@ -864,6 +1220,109 @@ def segment_video():
         except Exception as e:
             print(f"⚠️  Could not save metadata: {e}")
         
+        # Save detection data to Excel file
+        excel_filename = f"detection_{session_id}.xlsx"
+        excel_path = OUTPUT_DIR / excel_filename
+        try:
+            from openpyxl import Workbook
+            from openpyxl.styles import Font, PatternFill, Alignment
+            
+            wb = Workbook()
+            ws = wb.active
+            ws.title = "Detection Results"
+            
+            # Header styling
+            header_font = Font(bold=True, color="FFFFFF")
+            header_fill = PatternFill(start_color="667eea", end_color="667eea", fill_type="solid")
+            detected_fill = PatternFill(start_color="C6EFCE", end_color="C6EFCE", fill_type="solid")
+            not_detected_fill = PatternFill(start_color="FFC7CE", end_color="FFC7CE", fill_type="solid")
+            
+            # Write headers
+            headers = ['Frame', 'Time (seconds)', 'Time (MM:SS.mmm)', 'Animal Detected', 'Confidence']
+            for col, header in enumerate(headers, 1):
+                cell = ws.cell(row=1, column=col, value=header)
+                cell.font = header_font
+                cell.fill = header_fill
+                cell.alignment = Alignment(horizontal='center')
+            
+            # Write detection data
+            for row_idx, data in enumerate(detection_data, 2):
+                ws.cell(row=row_idx, column=1, value=data['frame'])
+                ws.cell(row=row_idx, column=2, value=data['time_sec'])
+                ws.cell(row=row_idx, column=3, value=data['time_str'])
+                detected_cell = ws.cell(row=row_idx, column=4, value="Yes" if data['detected'] else "No")
+                ws.cell(row=row_idx, column=5, value=data['confidence'])
+                
+                # Color the row based on detection
+                fill = detected_fill if data['detected'] else not_detected_fill
+                for col in range(1, 6):
+                    ws.cell(row=row_idx, column=col).fill = fill
+            
+            # Auto-adjust column widths
+            for col in ws.columns:
+                max_length = max(len(str(cell.value)) for cell in col)
+                ws.column_dimensions[col[0].column_letter].width = max_length + 2
+            
+            wb.save(str(excel_path))
+            print(f"✅ Detection data saved to Excel: {excel_path}")
+        except Exception as e:
+            print(f"⚠️  Could not save Excel file: {e}")
+            excel_filename = None
+        
+        # Save timeline data as JSON for the frontend
+        timeline_filename = f"timeline_{session_id}.json"
+        timeline_path = OUTPUT_DIR / timeline_filename
+        try:
+            # Compress timeline data: group consecutive frames with same detection status
+            timeline_segments = []
+            if detection_data:
+                current_status = detection_data[0]['detected']
+                segment_start = detection_data[0]['time_sec']
+                segment_start_frame = detection_data[0]['frame']
+                
+                for i in range(1, len(detection_data)):
+                    if detection_data[i]['detected'] != current_status:
+                        # Status changed, save segment
+                        timeline_segments.append({
+                            'start': round(segment_start, 3),
+                            'end': round(detection_data[i]['time_sec'], 3),
+                            'start_frame': segment_start_frame,
+                            'end_frame': detection_data[i]['frame'] - 1,
+                            'detected': current_status
+                        })
+                        current_status = detection_data[i]['detected']
+                        segment_start = detection_data[i]['time_sec']
+                        segment_start_frame = detection_data[i]['frame']
+                
+                # Add last segment
+                timeline_segments.append({
+                    'start': round(segment_start, 3),
+                    'end': round(detection_data[-1]['time_sec'], 3),
+                    'start_frame': segment_start_frame,
+                    'end_frame': detection_data[-1]['frame'],
+                    'detected': current_status
+                })
+            
+            # Filter: merge short "not detected" gaps based on user preference
+            timeline_segments = merge_short_gaps(timeline_segments, min_gap_frames)
+            
+            timeline_data = {
+                'animal': animal,
+                'fps': fps,
+                'total_frames': total_frames,
+                'duration': round(total_frames / fps, 3) if fps > 0 else 0,
+                'segments': timeline_segments,
+                'detection_count': sum(1 for d in detection_data if d['detected']),
+                'total_count': len(detection_data)
+            }
+            
+            with open(timeline_path, 'w') as f:
+                json_mod.dump(timeline_data, f, indent=2)
+            print(f"✅ Timeline data saved to: {timeline_path}")
+        except Exception as e:
+            print(f"⚠️  Could not save timeline data: {e}")
+            timeline_filename = None
+        
         # Final progress update
         try:
             with progress_lock:
@@ -882,7 +1341,10 @@ def segment_video():
             'output_file': output_filename,
             'session_id': session_id,
             'frames_processed': frame_count,
-            'total_frames': total_frames
+            'total_frames': total_frames,
+            'excel_file': excel_filename,
+            'timeline_file': timeline_filename,
+            'timeline_data': timeline_data if timeline_filename else None
         })
         
     except Exception as e:
@@ -931,6 +1393,35 @@ def update_progress():
         return jsonify({'success': True})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
+
+@app.route('/api/timeline/<filename>')
+def get_timeline(filename):
+    """Get timeline data for a segmented video"""
+    try:
+        timeline_path = OUTPUT_DIR / filename
+        if not timeline_path.exists():
+            return jsonify({'error': f'Timeline not found: {filename}'}), 404
+        
+        with open(timeline_path, 'r') as f:
+            import json as json_mod
+            data = json_mod.load(f)
+        return jsonify(data)
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/download_excel/<filename>')
+def download_excel(filename):
+    """Download Excel file with detection data"""
+    from flask import send_file
+    file_path = OUTPUT_DIR / filename
+    if not file_path.exists():
+        return jsonify({'error': f'File not found: {filename}'}), 404
+    return send_file(
+        file_path,
+        as_attachment=True,
+        download_name=filename,
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    )
 
 @app.route('/segmented_video/<filename>')
 def serve_segmented_video(filename):
