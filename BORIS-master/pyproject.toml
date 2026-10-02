@@ -1,0 +1,74 @@
+[build-system]
+requires = ["setuptools>=40.8.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "boris-behav-obs"
+version = "9.15.0"
+description = "BORIS - Behavioral Observation Research Interactive Software"
+authors = [{ name="Olivier Friard", email="olivier.friard@unito.it" }]
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+license = "GPL-3.0-only"
+classifiers=[
+        "Topic :: Scientific/Engineering",
+        "Intended Audience :: Science/Research",
+        "Intended Audience :: Education",
+        "Programming Language :: Python :: 3.12",        
+        "Operating System :: OS Independent",
+        "Topic :: Scientific/Engineering",
+    ]
+dependencies = [
+    "exifread==3.5.1",
+    "numpy==2.3.2",
+    "matplotlib==3.10.5",
+    "pandas==2.3.2",
+    "tablib[cli,html,ods,pandas,xls,xlsx]==3.8.0",
+    "pyreadr==0.5.3",
+    "pyside6==6.8.3",
+    "hachoir==3.3.0",
+    "scipy==1.16.1",
+    "scikit-learn==1.7.1",
+    "pyqtgraph>=0.14.0",
+    "pytest-cov==7.1.0",
+    "pytest==9.1.1",
+]
+
+[project.optional-dependencies]
+dev = ["ruff", "pytest", "pytest-cov"]
+r = ["rpy2>=3.6.1"]
+
+[project.urls]
+Homepage = "http://www.boris.unito.it"
+Documentation = "https://www.boris.unito.it/user_guide/"
+Change_log = "https://github.com/olivierfriard/BORIS/wiki/BORIS-change-log-v.8"
+Source_code = "https://github.com/olivierfriard/BORIS"
+Issues = "https://github.com/olivierfriard/BORIS/issues"
+
+[project.scripts]
+boris-behav-obs = "boris.core:main"
+"boris_cli.py" = "boris.boris_cli:main"
+
+
+[[tool.uv.index]]
+name = "pypi"
+url = "https://pypi.org/simple/"
+publish-url = "https://upload.pypi.org/legacy/"
+explicit = true
+
+
+[tool.ruff]
+line-length = 140
+exclude = ["*_ui.py", "mpv*"]
+
+
+[tool.bumpver.file_patterns]
+"pyproject.toml" = [
+    'current_version = "{version}"',
+    'version = "{version}"',
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.5",
+]
