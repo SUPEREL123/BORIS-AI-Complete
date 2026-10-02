@@ -1,30 +1,26 @@
 #!/bin/bash
 ####################################################################################
-# Start BORIS on macOS                                                            #
-# Run with: ./run_boris.command or double-click in Finder                          #
+# Start BORIS - double-click to run
+#
+# Fixes applied automatically at every launch:
+#   1. Clears the macOS `hidden` BSD flag that iCloud Desktop sync sets on venv
+#      files (Qt skips hidden files when scanning for platform plugins, which
+#      causes the "Could not find the Qt platform plugin cocoa" error).
+#   2. Unsets stale VIRTUAL_ENV / PYTHONHOME / PYTHONPATH.
+#   3. Runs the venv python directly (no `uv run`, so deps are never re-resolved).
 ####################################################################################
 
-set -euo pipefail
+BORIS_DIR="$(cd "$(dirname "$0")" && pwd)"
 
-# Clear stale env vars that may point to a different Python venv
-unset VIRTUAL_ENV
-unset PYTHONHOME
-unset PYTHONPATH
-unset CONDA_PREFIX
-unset CONDA_DEFAULT_ENV
-
-# Path to Python 3.13 installed by uv (avoiding the broken /usr/bin/python3.8 in PATH)
-UV_PYTHON_BIN="/Users/11EvanLam/.local/share/uv/python/cpython-3.13.5-macos-aarch64-none/bin"
-
-if [[ ! -x "${UV_PYTHON_BIN}/python3.13" ]]; then
-    echo "[!] Python 3.13 not found at ${UV_PYTHON_BIN}"
-    echo "[*] Installing via uv..."
-    uv python install 3.13
+# --- Fix 1: clear hidden flags on Qt plugins (fast, only if needed) ---------------
+PLUGINS_DIR="${BORIS_DIR}/.venv/lib/python3.13/site-packages/PySide6/Qt/plugins"
+if [ -d "${PLUGINS_DIR}" ] && find "${PLUGINS_DIR}" -flags +hidden -print -quit 2>/dev/null | grep -q .; then
+    echo "[*] Clearing macOS 'hidden' flags on Qt plugins..."
+    chflags -R nohidden "${PLUGINS_DIR}"
 fi
 
-# Move into the project directory
-cd "$(dirname "$0")"
-
+# --- Launch ----------------------------------------------------------------------
+cd "${BORIS_DIR}" || exit 1
 echo "[*] Starting BORIS..."
 exec env -u VIRTUAL_ENV -u PYTHONHOME -u PYTHONPATH \
     ./.venv/bin/python3 start_boris.py "$@"
