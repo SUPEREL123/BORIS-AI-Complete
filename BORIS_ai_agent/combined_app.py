@@ -215,48 +215,128 @@ HTML = """
             display: block;
         }
         .descriptions-list {
-            max-height: 500px;
+            max-height: 600px;
             overflow-y: auto;
             margin: 15px 0;
-            padding: 10px;
+            padding: 12px;
             background: #f8f9fa;
-            border-radius: 6px;
+            border-radius: 8px;
         }
         .description-item {
             display: flex;
             align-items: center;
-            gap: 12px;
-            padding: 8px;
-            margin-bottom: 10px;
+            gap: 16px;
+            padding: 12px;
+            margin-bottom: 12px;
             background: white;
-            border-left: 3px solid #667eea;
-            border-radius: 4px;
+            border-left: 4px solid #667eea;
+            border-radius: 8px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+            transition: transform 0.15s, box-shadow 0.15s;
+        }
+        .description-item:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.12);
         }
         .description-frame {
-            width: 120px;
-            height: 80px;
+            width: 160px;
+            height: 100px;
             object-fit: cover;
-            border-radius: 4px;
+            border-radius: 6px;
             background: #000;
             flex-shrink: 0;
+            cursor: zoom-in;
+            transition: transform 0.2s;
+        }
+        .description-frame:hover {
+            transform: scale(1.05);
         }
         .description-text {
             display: flex;
             flex-direction: column;
-            gap: 4px;
+            gap: 6px;
             flex: 1;
         }
         .description-text strong {
-            color: #333;
-            font-size: 1em;
+            color: #1a1a2e;
+            font-size: 1.15em;
+            font-weight: 600;
         }
         .description-time {
-            color: #888;
-            font-size: 0.85em;
+            color: #667eea;
+            font-size: 0.9em;
+            font-weight: 500;
         }
         .description-item p {
             margin: 5px 0 0 0;
             color: #555;
+        }
+        /* Lightbox / modal for magnified image */
+        .image-modal {
+            display: none;
+            position: fixed;
+            z-index: 9999;
+            left: 0; top: 0;
+            width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9);
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            cursor: zoom-out;
+        }
+        .image-modal.active {
+            display: flex;
+        }
+        .image-modal img {
+            max-width: 90%;
+            max-height: 80%;
+            border-radius: 8px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+        }
+        .image-modal .modal-caption {
+            color: white;
+            margin-top: 16px;
+            font-size: 1.1em;
+            text-align: center;
+        }
+        .image-modal .modal-close {
+            position: absolute;
+            top: 20px; right: 30px;
+            color: white;
+            font-size: 2em;
+            cursor: pointer;
+            background: none;
+            border: none;
+            line-height: 1;
+        }
+        .modal-arrow {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            background: rgba(0,0,0,0.5);
+            color: white;
+            border: none;
+            font-size: 2.5em;
+            padding: 10px 18px;
+            cursor: pointer;
+            border-radius: 8px;
+            line-height: 1;
+            transition: background 0.2s;
+            user-select: none;
+            z-index: 10;
+        }
+        .modal-arrow:hover {
+            background: rgba(102, 126, 234, 0.8);
+        }
+        .modal-prev { left: 20px; }
+        .modal-next { right: 20px; }
+        .modal-counter {
+            color: white;
+            margin-top: 12px;
+            font-size: 1em;
+            background: rgba(0,0,0,0.5);
+            padding: 6px 16px;
+            border-radius: 20px;
         }
         .vlm-summary {
             padding: 10px;
@@ -314,6 +394,16 @@ HTML = """
     </style>
 </head>
 <body>
+    <!-- Image modal / lightbox -->
+    <div class="image-modal" id="imageModal" onclick="closeImageModal()">
+        <button class="modal-close" onclick="closeImageModal()">&times;</button>
+        <button class="modal-arrow modal-prev" id="modalPrev" onclick="navigateModal(-1, event)">&#10094;</button>
+        <button class="modal-arrow modal-next" id="modalNext" onclick="navigateModal(1, event)">&#10095;</button>
+        <img id="modalImg" src="" alt="magnified frame" onclick="event.stopPropagation()">
+        <div class="modal-caption" id="modalCaption" onclick="event.stopPropagation()"></div>
+        <div class="modal-counter" id="modalCounter" onclick="event.stopPropagation()"></div>
+    </div>
+
     <div class="container">
         <h1>🐾 Combined Animal Detection</h1>
         <p class="subtitle">Upload video → Segment → Detect with AI</p>
@@ -373,6 +463,8 @@ HTML = """
     <script>
         let sessionId = null;
         let segmentationData = null;
+        let currentDescriptions = [];
+        let currentModalIndex = 0;
 
         function showStatus(elementId, message, type) {
             const el = document.getElementById(elementId);
@@ -511,12 +603,13 @@ HTML = """
         }
 
         function showVLMResult(data) {
+            currentDescriptions = data.descriptions || [];
             let descriptionsHtml = '';
-            if (data.descriptions && data.descriptions.length > 0) {
+            if (currentDescriptions.length > 0) {
                 descriptionsHtml = '<div class="descriptions-list">' +
-                    data.descriptions.map((d, i) =>
+                    currentDescriptions.map((d, i) =>
                         `<div class="description-item">
-                            <img class="description-frame" src="/frame/${d.frame_filename}" alt="frame at ${d.time_str}">
+                            <img class="description-frame" src="/frame/${d.frame_filename}" alt="frame at ${d.time_str}" onclick="openImageModal(${i})">
                             <div class="description-text">
                                 <strong>${d.description}</strong>
                                 <span class="description-time">⏱️ Second ${d.second} (${d.time_str})</span>
@@ -544,6 +637,48 @@ HTML = """
             `;
             document.getElementById('vlmResult').innerHTML = html;
         }
+        function openImageModal(index) {
+            currentModalIndex = index;
+            updateModalContent();
+            document.getElementById('imageModal').classList.add('active');
+        }
+
+        function updateModalContent() {
+            const d = currentDescriptions[currentModalIndex];
+            if (!d) return;
+            document.getElementById('modalImg').src = '/frame/' + d.frame_filename;
+            document.getElementById('modalCaption').innerHTML =
+                `<strong>${d.description}</strong><br><span style="color:#aaa;">⏱️ Second ${d.second} (${d.time_str})</span>`;
+            document.getElementById('modalCounter').textContent =
+                `${currentModalIndex + 1} / ${currentDescriptions.length}`;
+
+            // Hide prev arrow on first, next on last
+            document.getElementById('modalPrev').style.display =
+                currentModalIndex === 0 ? 'none' : 'block';
+            document.getElementById('modalNext').style.display =
+                currentModalIndex === currentDescriptions.length - 1 ? 'none' : 'block';
+        }
+
+        function navigateModal(direction, event) {
+            if (event) event.stopPropagation();
+            const newIndex = currentModalIndex + direction;
+            if (newIndex < 0 || newIndex >= currentDescriptions.length) return;
+            currentModalIndex = newIndex;
+            updateModalContent();
+        }
+
+        function closeImageModal() {
+            document.getElementById('imageModal').classList.remove('active');
+        }
+
+        // Close modal on Escape, navigate with arrow keys
+        document.addEventListener('keydown', (e) => {
+            const modal = document.getElementById('imageModal');
+            if (!modal.classList.contains('active')) return;
+            if (e.key === 'Escape') closeImageModal();
+            else if (e.key === 'ArrowLeft') navigateModal(-1, e);
+            else if (e.key === 'ArrowRight') navigateModal(1, e);
+        });
     </script>
 </body>
 </html>
