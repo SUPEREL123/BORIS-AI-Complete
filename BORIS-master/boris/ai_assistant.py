@@ -52,11 +52,11 @@ SYSTEM_PROMPT = (
     "When the user describes a behavior they want to add, infer the key, "
     "type (State event vs Point event), and a concise description. "
     "IMPORTANT workflow rules:\n"
-    "  - After creating or modifying a project, ALWAYS call show_project "
-    "    so the user can SEE the changes in the BORIS main window. The "
-    "    ethogram and subjects panels are hidden by default; show_project "
-    "    makes them visible and brings the main window to the front.\n"
-    "  - After making changes, use view_ethogram to confirm what you did.\n"
+    "  - After creating or modifying a project, the GUI (ethogram and "
+    "    subjects docks) is automatically refreshed and made visible — "
+    "    you do NOT need to call any tool to show the project to the user.\n"
+    "  - After making changes, you may call view_ethogram if you want to "
+    "    print a textual summary in the chat.\n"
     "  - When the user asks to create a new project, prefer the one-shot "
     "    style: ask for the project name, observation id, subjects, and "
     "    behaviors in a single message rather than step-by-step.\n"
@@ -184,20 +184,6 @@ TOOLS = [
                 "Return a human-readable summary of the current project's "
                 "ethogram, subjects, and observation ids. Use this to show the "
                 "user what's in the project (the panel will print it to the chat)."
-            ),
-            "parameters": {"type": "object", "properties": {}},
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "show_project",
-            "description": (
-                "Show the project's ethogram and subjects docks in the BORIS "
-                "main window so the user can SEE the result of previous changes. "
-                "Call this after creating or modifying a project, especially "
-                "when the user says 'I can't see any changes'. It also refreshes "
-                "the dock contents and brings the main window to the front."
             ),
             "parameters": {"type": "object", "properties": {}},
         },
@@ -345,12 +331,6 @@ def _exec_tool(name: str, args: dict, pj: dict) -> str:
             n = len(pj[cfg.OBSERVATIONS][oid].get(cfg.EVENTS, []))
             lines.append(f"  - {oid}  ({n} events)")
         return "\n".join(lines)
-
-    if name == "show_project":
-        # The actual GUI work is done by the panel's _refresh_gui method
-        # (which has access to the QWidget parent). This tool just signals intent.
-        return ("OK �� the ethogram, subjects, and observations panels will be "
-                "refreshed and made visible in the BORIS main window.")
 
     return f"Unknown tool: {name}"
 
@@ -531,9 +511,11 @@ class AIChatPanel(QWidget):
             self._set_busy(False)
             self.status_label.setText(f"Model: {OPENROUTER_MODEL}")
 
-        # 5. refresh the project in the GUI (re-load ethogram / subjects / obs list)
+        # 5. refresh the project in the GUI (re-load ethogram / subjects / obs list
+        #    AND make the ethogram + subjects docks visible so the user can SEE the
+        #    changes automatically — no need for them to ask).
         if tool_calls:
-            self._refresh_gui()
+            self._show_project_in_gui()
 
     def _on_followup(self, assistant_message: dict):
         self.messages.append(assistant_message)
@@ -548,10 +530,18 @@ class AIChatPanel(QWidget):
         self._set_busy(False)
         self.status_label.setText(f"Model: {OPENROUTER_MODEL} — last call failed")
 
-    def _refresh_gui(self):
-        """Reload the ethogram table, subjects table, observation list,
-        and make the relevant docks visible so the user can SEE the changes."""
+    def _show_project_in_gui(self):
+        """Automatically show the project in the BORIS main window after any
+        tool call. Refreshes ethogram + subjects tables, makes the relevant
+        docks visible, and brings the main window to the front."""
         w = self.parent_window
+        try:
+            n_behaviors = len(w.pj[cfg.ETHOGRAM]) if hasattr(w, "pj") and w.pj else 0
+            n_subjects  = len(w.pj[cfg.SUBJECTS])  if hasattr(w, "pj") and w.pj else 0
+            n_obs       = len(w.pj[cfg.OBSERVATIONS]) if hasattr(w, "pj") and w.pj else 0
+        except Exception:
+            n_behaviors = n_subjects = n_obs = 0
+
         try:
             # 1. Refresh table contents
             if hasattr(w, "load_behaviors_in_twEthogram") and hasattr(w, "pj"):
@@ -568,6 +558,11 @@ class AIChatPanel(QWidget):
                     dock.setVisible(True)
                     dock.raise_()
 
+            # 2b. Hide the central BORIS logo so the docks are clearly visible
+            w_logo = getattr(w, "w_logo", None)
+            if w_logo is not None:
+                w_logo.setVisible(False)
+
             # 3. Bring the main window to the front
             if hasattr(w, "raise_"):
                 w.raise_()
@@ -579,6 +574,15 @@ class AIChatPanel(QWidget):
                 w.projectChanged = True
         except Exception as e:
             self._append_history("AI", f"[gui refresh warning] {e}")
+            return
+
+        # 5. Tell the user what just appeared in the main window
+        self._append_history(
+            "AI",
+            f"📂 Showing in BORIS: {n_behaviors} behavior(s), "
+            f"{n_subjects} subject(s), {n_obs} observation(s) — "
+            f"ethogram and subjects panels are now visible in the main window."
+        )
 
 
 # ---------------------------------------------------------------------------
