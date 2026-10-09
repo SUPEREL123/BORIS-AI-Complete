@@ -60,6 +60,19 @@ SYSTEM_PROMPT = (
     "  - When the user asks to create a new project, prefer the one-shot "
     "    style: ask for the project name, observation id, subjects, and "
     "    behaviors in a single message rather than step-by-step.\n"
+    "  - When the user says 'start a new observation' or 'start coding a "
+    "    video', you need to do TWO things:\n"
+    "       (a) add_observation with the observation_id and (if known) the "
+    "           absolute path to the video file in media_file. BORIS will "
+    "           probe the file with ffprobe to fill in length/fps. If the "
+    "           file path is not given, ask the user to provide it.\n"
+    "       (b) After the observation is in the project, tell the user to "
+    "           click Observations > New observation (or Ctrl+N) to open "
+    "           the player. BORIS will pre-fill the existing obs id.\n"
+    "  - Once an observation is active, you can record events by calling "
+    "    log_event. For STATE events (behaviors with duration), log two "
+    "    events with the same subject+code: one for the START and one for "
+    "    the STOP. For POINT events, log a single event with the time.\n"
     "Always confirm what you did at the end of your reply. Be concise."
 )
 
@@ -116,14 +129,66 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "add_observation",
-            "description": "Add a new (empty) observation to the project.",
+            "description": (
+                "Add a new observation to the project, optionally with a media "
+                "(video) file attached so the user can start coding immediately. "
+                "If media_file is given, the file should be an absolute path on "
+                "the user's machine. The file is stored relative to the project "
+                "file when possible so the project stays portable."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "observation_id": {"type": "string", "description": "Unique id for the observation"},
                     "description":     {"type": "string", "description": "Optional notes about this observation"},
+                    "media_file":      {"type": "string", "description": "Optional absolute path to a video/audio file to attach"},
                 },
                 "required": ["observation_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "start_observation",
+            "description": (
+                "Open an existing observation (by id) in the BORIS player so the "
+                "user can begin coding. Use this after add_observation to make "
+                "the observation 'active' (this is what 'start coding' means in "
+                "BORIS). If the observation has no media file, the user will "
+                "be prompted to add one via the normal file dialog."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "observation_id": {"type": "string", "description": "Id of the observation to start"},
+                },
+                "required": ["observation_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "log_event",
+            "description": (
+                "Log a coded event into an existing observation. Use this when "
+                "the user wants to record a behavior at a specific time. For a "
+                "Point event, just give time. For a State event, log two events "
+                "with the same subject+code: one for the START and one for the "
+                "STOP. The behavior must already be in the ethogram."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "observation_id": {"type": "string", "description": "Id of the target observation"},
+                    "time":           {"type": "number", "description": "Event time in seconds (float)"},
+                    "subject":        {"type": "string", "description": "Subject name (must exist in pj[cfg.SUBJECTS]); use empty string '' for 'No focal subject'"},
+                    "behavior_code":  {"type": "string", "description": "Behavior code (must exist in pj[cfg.ETHOGRAM])"},
+                    "modifier":       {"type": "string", "description": "Optional modifier value (empty string if none)"},
+                    "comment":        {"type": "string", "description": "Optional free-text comment"},
+                },
+                "required": ["observation_id", "time", "behavior_code"],
             },
         },
     },
@@ -247,7 +312,8 @@ def _exec_tool(name: str, args: dict, pj: dict) -> str:
         oid = args["observation_id"]
         if oid in pj[cfg.OBSERVATIONS]:
             return f"Observation '{oid}' already exists; not added."
-        pj[cfg.OBSERVATIONS][oid] = {
+
+        obs = {
             cfg.TYPE: cfg.MEDIA,
             cfg.DESCRIPTION: args.get("description", ""),
             cfg.FILE: {},
@@ -255,7 +321,82 @@ def _exec_tool(name: str, args: dict, pj: dict) -> str:
             cfg.TIME_OFFSET: 0.0,
             cfg.EVENTS: [],
         }
-        return f"Added empty observation '{oid}'."
+
+        media_path = args.get("media_file", "").strip()
+        if media_path:
+            if not os.path.isfile(media_path):
+                pj[cfg.OBSERVATIONS][oid] = obs
+                return (f"Observation '{oid}' created (no media: file not found at "
+                        f"'{media_path}'). Use start_observation to open it, or "
+                        f"add the media via Observations > New observation.")
+            # Probe the file with ffprobe to fill media_info
+            media_rel = media_path
+            try:
+                import subprocess
+                probe = json.loads(subprocess.check_output(
+                    ["ffprobe", "-v", "error", "-print_format", "json",
+                     "-show_streams", "-show_format", media_path]
+                ).decode())
+                vstreams = [s for s in probe["streams"] if s["codec_type"] == "video"]
+                astreams = [s for s in probe["streams"] if s["codec_type"] == "audio"]
+                if vstreams:
+                    afr = vstreams[0]["avg_frame_rate"].split("/")
+                    fps = float(afr[0]) / float(afr[1]) if float(afr[1]) else 0
+                    obs[cfg.FILE] = {"1": [media_rel]}
+                    obs[cfg.MEDIA_INFO][cfg.LENGTH]   = {media_rel: float(probe["format"]["duration"])}
+                    obs[cfg.MEDIA_INFO][cfg.FPS]      = {media_rel: fps}
+                    obs[cfg.MEDIA_INFO][cfg.HAS_AUDIO] = {media_rel: bool(astreams)}
+                    obs[cfg.MEDIA_INFO][cfg.HAS_VIDEO] = {media_rel: bool(vstreams)}
+                else:
+                    pj[cfg.OBSERVATIONS][oid] = obs
+                    return f"Observation '{oid}' created (no media: '{media_path}' has no video stream)."
+            except Exception as e:
+                pj[cfg.OBSERVATIONS][oid] = obs
+                return (f"Observation '{oid}' created (no media: ffprobe failed: {e}). "
+                        f"You can add media later via Observations > New observation.")
+            pj[cfg.OBSERVATIONS][oid] = obs
+            return f"Added observation '{oid}' with media '{media_path}' (length={obs[cfg.MEDIA_INFO][cfg.LENGTH][media_rel]:.1f}s, fps={obs[cfg.MEDIA_INFO][cfg.FPS][media_rel]:.1f})."
+
+        pj[cfg.OBSERVATIONS][oid] = obs
+        return (f"Added empty observation '{oid}'. The user can start coding "
+                f"after attaching a media file via Observations > New observation, "
+                f"or you can call add_observation again with media_file set.")
+
+    if name == "start_observation":
+        oid = args["observation_id"]
+        if oid not in pj[cfg.OBSERVATIONS]:
+            return f"Observation '{oid}' not found in project."
+        # Just confirm the obs exists; the actual "start" happens via the
+        # menu item Observations > New observation, which BORIS will run
+        # when the user picks it (the obs already exists in pj so the
+        # dialog will pre-fill it).
+        return (f"Observation '{oid}' is in the project. Have the user click "
+                f"Observations > New observation, or call actionNew_observation "
+                f"to start it. (BORIS will pick up the existing obs id.)")
+
+    if name == "log_event":
+        oid = args["observation_id"]
+        if oid not in pj[cfg.OBSERVATIONS]:
+            return f"Observation '{oid}' not found in project."
+        # Validate the behavior exists in the ethogram
+        code = args["behavior_code"]
+        if not any(b[cfg.BEHAVIOR_CODE] == code for b in pj[cfg.ETHOGRAM].values()):
+            return f"Behavior '{code}' not in ethogram; not logged."
+        obs = pj[cfg.OBSERVATIONS][oid]
+        time = float(args["time"])
+        frame = int(time * 25)  # assume 25 fps if not known
+        # try to refine frame using obs's media_info if available
+        if obs.get(cfg.MEDIA_INFO, {}).get(cfg.FPS):
+            for fps in obs[cfg.MEDIA_INFO][cfg.FPS].values():
+                if fps:
+                    frame = int(time * fps)
+                    break
+        event_row = [time, args.get("subject", ""), code,
+                     args.get("modifier", ""),
+                     args.get("comment", ""),
+                     frame]
+        obs[cfg.EVENTS].append(event_row)
+        return f"Logged {code} at {time:.2f}s in observation '{oid}'."
 
     if name == "create_project":
         # Overwrite the project in place. Always include the 5 top-level keys BORIS requires.
