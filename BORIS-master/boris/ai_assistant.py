@@ -51,6 +51,15 @@ SYSTEM_PROMPT = (
     "build and modify the loaded project by calling the provided tools. "
     "When the user describes a behavior they want to add, infer the key, "
     "type (State event vs Point event), and a concise description. "
+    "IMPORTANT workflow rules:\n"
+    "  - After creating or modifying a project, ALWAYS call show_project "
+    "    so the user can SEE the changes in the BORIS main window. The "
+    "    ethogram and subjects panels are hidden by default; show_project "
+    "    makes them visible and brings the main window to the front.\n"
+    "  - After making changes, use view_ethogram to confirm what you did.\n"
+    "  - When the user asks to create a new project, prefer the one-shot "
+    "    style: ask for the project name, observation id, subjects, and "
+    "    behaviors in a single message rather than step-by-step.\n"
     "Always confirm what you did at the end of your reply. Be concise."
 )
 
@@ -175,6 +184,20 @@ TOOLS = [
                 "Return a human-readable summary of the current project's "
                 "ethogram, subjects, and observation ids. Use this to show the "
                 "user what's in the project (the panel will print it to the chat)."
+            ),
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "show_project",
+            "description": (
+                "Show the project's ethogram and subjects docks in the BORIS "
+                "main window so the user can SEE the result of previous changes. "
+                "Call this after creating or modifying a project, especially "
+                "when the user says 'I can't see any changes'. It also refreshes "
+                "the dock contents and brings the main window to the front."
             ),
             "parameters": {"type": "object", "properties": {}},
         },
@@ -322,6 +345,12 @@ def _exec_tool(name: str, args: dict, pj: dict) -> str:
             n = len(pj[cfg.OBSERVATIONS][oid].get(cfg.EVENTS, []))
             lines.append(f"  - {oid}  ({n} events)")
         return "\n".join(lines)
+
+    if name == "show_project":
+        # The actual GUI work is done by the panel's _refresh_gui method
+        # (which has access to the QWidget parent). This tool just signals intent.
+        return ("OK �� the ethogram, subjects, and observations panels will be "
+                "refreshed and made visible in the BORIS main window.")
 
     return f"Unknown tool: {name}"
 
@@ -520,17 +549,32 @@ class AIChatPanel(QWidget):
         self.status_label.setText(f"Model: {OPENROUTER_MODEL} — last call failed")
 
     def _refresh_gui(self):
-        """Reload the ethogram table, subjects table, and observation list."""
+        """Reload the ethogram table, subjects table, observation list,
+        and make the relevant docks visible so the user can SEE the changes."""
         w = self.parent_window
         try:
-            # Reload the ethogram table if it exists
+            # 1. Refresh table contents
             if hasattr(w, "load_behaviors_in_twEthogram") and hasattr(w, "pj"):
                 behaviors = [w.pj[cfg.ETHOGRAM][k][cfg.BEHAVIOR_CODE] for k in w.pj[cfg.ETHOGRAM]]
                 w.load_behaviors_in_twEthogram(behaviors)
             if hasattr(w, "load_subjects_in_twSubjects") and hasattr(w, "pj"):
                 subjects = [w.pj[cfg.SUBJECTS][k][cfg.SUBJECT_NAME] for k in w.pj[cfg.SUBJECTS]]
                 w.load_subjects_in_twSubjects(subjects)
-            # Mark the project as changed so BORIS prompts to save
+
+            # 2. Make the ethogram + subjects docks visible (they're hidden by default)
+            for dock_name in ("dwEthogram", "dwSubjects"):
+                dock = getattr(w, dock_name, None)
+                if dock is not None:
+                    dock.setVisible(True)
+                    dock.raise_()
+
+            # 3. Bring the main window to the front
+            if hasattr(w, "raise_"):
+                w.raise_()
+            if hasattr(w, "activateWindow"):
+                w.activateWindow()
+
+            # 4. Mark the project as changed so BORIS prompts to save
             if hasattr(w, "projectChanged"):
                 w.projectChanged = True
         except Exception as e:
