@@ -349,6 +349,12 @@ class MainWindow(QMainWindow, Ui_MainWindow):
         self.pb_live_obs.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
         self.ffmpeg_bin = ffmpeg_bin
+
+        # AI assistant dock (Help -> AI Assistant)
+        from . import ai_assistant
+        self.dock_ai_assistant = ai_assistant.make_ai_dock(self)
+        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.dock_ai_assistant)
+
         # set icons
         self.setWindowIcon(QIcon(":/small_logo"))
         """
@@ -3960,6 +3966,18 @@ class MainWindow(QMainWindow, Ui_MainWindow):
                 os.startfile(user_guide_file)
         else:
             QDesktopServices.openUrl(QUrl("https://www.boris.unito.it/user_guide"))
+
+    def action_ai_assistant_triggered(self):
+        """Toggle the AI assistant dock (Help -> AI Assistant)."""
+        if not hasattr(self, "dock_ai_assistant"):
+            return
+        # Use the action's checked state to decide visibility
+        visible = self.actionAIAssistant.isChecked()
+        self.dock_ai_assistant.setVisible(visible)
+        if visible:
+            self.dock_ai_assistant.raise_()
+        # Keep the menu checkmark in sync if the user closes the dock via its X
+        self.dock_ai_assistant.visibilityChanged.connect(self.actionAIAssistant.setChecked)
 
     def click_signal_from_behaviors_coding_map(self, bcm_name, behavior_codes_list: list):
         """
