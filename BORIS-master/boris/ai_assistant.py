@@ -22,9 +22,16 @@ import urllib.request
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QThread, Signal
-from PySide6.QtGui import QFont, QKeySequence, QShortcut
+from PySide6.QtGui import (
+    QDragEnterEvent,
+    QDropEvent,
+    QFont,
+    QKeySequence,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
     QDockWidget,
+    QFileDialog,
     QHBoxLayout,
     QLabel,
     QListWidget,
@@ -69,6 +76,13 @@ SYSTEM_PROMPT = (
     "       (b) After the observation is in the project, tell the user to "
     "           click Observations > New observation (or Ctrl+N) to open "
     "           the player. BORIS will pre-fill the existing obs id.\n"
+    "  - The user can drag-and-drop a video file onto the chat panel or "
+    "    click the paperclip button to attach a file. The file path will "
+    "    appear in their message as '[Attached file: /path/to/video.mp4]'. "
+    "    When you see this, AUTOMATICALLY call add_observation with that "
+    "    file path as media_file. Use a sensible observation id derived "
+    "    from the file name (e.g. 'session_01' or the file stem). Do not "
+    "    ask the user to manually paste the path.\n"
     "  - Once an observation is active, you can record events by calling "
     "    log_event. For STATE events (behaviors with duration), log two "
     "    events with the same subject+code: one for the START and one for "
@@ -544,19 +558,35 @@ class AIChatPanel(QWidget):
         self.status_label.setStyleSheet("color: gray; font-size: 10px;")
         layout.addWidget(self.status_label)
 
-        # Input box
+        # Input box — also accepts drag-and-drop of video files
         self.input = QTextEdit()
-        self.input.setPlaceholderText("Ask the AI to add behaviors, subjects, observations... (Enter to send, Shift+Enter for newline)")
+        self.input.setPlaceholderText(
+            "Ask the AI to add behaviors, subjects, observations...  "
+            "(Enter to send, Shift+Enter for newline,  drag a video onto the panel or click \U0001F4CE to upload)"
+        )
         self.input.setMaximumHeight(90)
         self.input.setFixedHeight(90)
+        self.input.setAcceptDrops(True)
+        self.input.dragEnterEvent = self._input_drag_enter
+        self.input.dropEvent = self._input_drop
         layout.addWidget(self.input)
+
+        # History list — also accepts drag-and-drop
+        self.history.setAcceptDrops(True)
+        self.history.dragEnterEvent = self._history_drag_enter
+        self.history.dropEvent = self._history_drop
 
         # Buttons
         btn_row = QHBoxLayout()
+        self.attach_btn = QPushButton("\U0001F4CE")  # paperclip
+        self.attach_btn.setToolTip("Attach a video file to the next message")
+        self.attach_btn.setFixedWidth(36)
+        self.attach_btn.clicked.connect(self._on_attach_clicked)
         self.send_btn = QPushButton("Send")
         self.send_btn.clicked.connect(self._on_send)
         self.clear_btn = QPushButton("Clear chat")
         self.clear_btn.clicked.connect(self._on_clear)
+        btn_row.addWidget(self.attach_btn)
         btn_row.addWidget(self.send_btn, stretch=1)
         btn_row.addWidget(self.clear_btn)
         layout.addLayout(btn_row)
@@ -566,9 +596,75 @@ class AIChatPanel(QWidget):
         # Enter (without shift) should also send — handled by overriding keyPressEvent
         self.input.installEventFilter(self)
 
+        # Track the most-recently-attached file so the next Send includes it
+        self.pending_attachment: str | None = None
+
         # Seed the system message
         self.messages.append({"role": "system", "content": SYSTEM_PROMPT})
-        self._append_history("AI Assistant", f"Ready. Model: {OPENROUTER_MODEL}\n\nI can add/remove behaviors, add subjects, and add observations. Ask away!")
+        self._append_history("AI Assistant", f"Ready. Model: {OPENROUTER_MODEL}\n\nI can add/remove behaviors, add subjects, and add observations. You can also drag a video file onto this panel (or click the \U0001F4CE button) to attach it to your next message.")
+
+    # --- File attachment (paperclip + drag-and-drop) -----------------------
+
+    VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".mp3", ".wav", ".flac", ".ogg"}
+
+    @staticmethod
+    def _pick_video_file(url: str) -> str | None:
+        """Return the first local file URL in a QMimeData payload, or None."""
+        from PySide6.QtCore import QUrl
+        if not url:
+            return None
+        local = url.toLocalFile()
+        return local if local else None
+
+    def _on_attach_clicked(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Attach a video/audio file", "",
+            "Media files (*.mp4 *.mov *.mkv *.avi *.webm *.m4v *.mp3 *.wav *.flac *.ogg);;All files (*)",
+        )
+        if path:
+            self._attach_file(path)
+
+    def _input_drag_enter(self, event: QDragEnterEvent):
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def _input_drop(self, event: QDropEvent):
+        for url in event.mimeData().urls():
+            path = self._pick_video_file(url)
+            if path and os.path.isfile(path):
+                self._attach_file(path)
+                event.acceptProposedAction()
+                return
+        event.ignore()
+
+    def _history_drag_enter(self, event: QDragEnterEvent):
+        # Re-dispatch to the input area so the whole panel accepts drops
+        self._input_drag_enter(event)
+
+    def _history_drop(self, event: QDropEvent):
+        self._input_drop(event)
+
+    def _attach_file(self, path: str):
+        ext = os.path.splitext(path)[1].lower()
+        if ext not in self.VIDEO_EXTS:
+            self._append_history("AI Assistant", f"⚠ '{os.path.basename(path)}' doesn't look like a media file (got {ext or 'no extension'}). Attaching anyway.")
+        self.pending_attachment = path
+        # Show a chip in the input box so the user knows what's attached
+        basename = os.path.basename(path)
+        self.input.setPlaceholderText(f"📎 Attached: {basename}   (type a message and press Enter to send)")
+        self._append_history("You", f"📎 Attached file: {path}")
+
+    def _take_pending_attachment(self) -> str | None:
+        """Return the pending attachment path and clear it (called when Send is pressed)."""
+        path = self.pending_attachment
+        self.pending_attachment = None
+        self.input.setPlaceholderText(
+            "Ask the AI to add behaviors, subjects, observations...  "
+            "(Enter to send, Shift+Enter for newline,  drag a video onto the panel or click \U0001F4CE to upload)"
+        )
+        return path
 
     # Enter-to-send (without Shift) in the input box
     def eventFilter(self, obj, event):
@@ -597,8 +693,14 @@ class AIChatPanel(QWidget):
         if self.pending_worker and self.pending_worker.isRunning():
             return
         user_text = self.input.toPlainText().strip()
-        if not user_text:
+        attachment = self._take_pending_attachment()
+        if not user_text and not attachment:
             return
+        if not user_text:
+            user_text = "(no message; see attached file)"
+        if attachment:
+            # Add the file path to the message so the AI can see it
+            user_text = f"{user_text}\n\n[Attached file: {attachment}]"
         self.input.clear()
         self._append_history("You", user_text)
         self.messages.append({"role": "user", "content": user_text})
