@@ -724,6 +724,9 @@ class AIChatPanel(QWidget):
             self._append_history("AI", text)
         # 2. execute any tool calls
         tool_calls = assistant_message.get("tool_calls") or []
+        # Track if we just added an observation with a media file, so we can
+        # auto-open the player dialog after the GUI refresh.
+        added_obs_with_media: str | None = None
         for tc in tool_calls:
             name = tc["function"]["name"]
             raw_args = tc["function"].get("arguments", "{}")
@@ -743,6 +746,9 @@ class AIChatPanel(QWidget):
                 "tool_call_id": tc["id"],
                 "content": result,
             })
+            # If we just added an observation with a media file, remember its id
+            if name == "add_observation" and "with media" in result:
+                added_obs_with_media = args.get("observation_id")
         # 4. if there were tool calls, ask the model to write a confirmation summary
         if tool_calls:
             self.status_label.setText("Applying changes...")
@@ -759,6 +765,36 @@ class AIChatPanel(QWidget):
         #    changes automatically — no need for them to ask).
         if tool_calls:
             self._show_project_in_gui()
+            # 6. If we just added an observation with a media file, automatically
+            #    open BORIS's "New observation" dialog with the obs id pre-filled
+            #    so the user just has to click Save to start playing the video.
+            if added_obs_with_media:
+                self._auto_open_observation(added_obs_with_media)
+
+    def _auto_open_observation(self, obs_id: str):
+        """Open BORIS's New observation dialog with the obs id pre-filled,
+        so the user just clicks Save to start playing the video.
+
+        IMPORTANT: use mode=cfg.EDIT (not cfg.NEW) when the observation
+        already exists in pj. The cfg.NEW branch in observation_operations
+        would overwrite the observation with an empty dict and wipe out
+        the media file we just attached.
+        """
+        w = self.parent_window
+        try:
+            from . import observation_operations
+            from . import config as cfg
+            # If the obs already exists (which it does — we just added it),
+            # use EDIT mode so the existing media file is preserved.
+            mode = cfg.EDIT if obs_id in w.pj.get(cfg.OBSERVATIONS, {}) else cfg.NEW
+            observation_operations.new_observation(w, mode=mode, obsId=obs_id)
+            self._append_history(
+                "AI",
+                f"▶ Opened the observation dialog for '{obs_id}'. "
+                f"Click **Save** in the dialog to start playing the video."
+            )
+        except Exception as e:
+            self._append_history("AI", f"[auto-open warning] {e}")
 
     def _on_followup(self, assistant_message: dict):
         self.messages.append(assistant_message)
