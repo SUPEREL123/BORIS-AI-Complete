@@ -1488,7 +1488,8 @@ class Observation(QDialog, Ui_Form):
           1. Validates the segmented video via BORIS's check_media pipeline.
           2. Removes the original from the media list.
           3. Persists the segmented path to the .boris project file (if saved).
-          4. Launches the observation so the segmented video starts playing.
+          4. Offers to open the output folder in the system file manager.
+          5. Launches the observation so the segmented video starts playing.
         """
         # Validate the new file via BORIS's standard check_media pipeline.
         mode = "media abs path" if not self.project_file_name else "media rel path"
@@ -1510,6 +1511,24 @@ class Observation(QDialog, Ui_Form):
                 self.pj[cfg.OBSERVATIONS][obs_id][cfg.MEDIA_INFO].setdefault("segmented_videos", [])
                 if segmented_path not in self.pj[cfg.OBSERVATIONS][obs_id][cfg.MEDIA_INFO]["segmented_videos"]:
                     self.pj[cfg.OBSERVATIONS][obs_id][cfg.MEDIA_INFO]["segmented_videos"].append(segmented_path)
+
+        # Offer to open the output folder in the system file manager.
+        from .segmentation import open_in_file_manager
+
+        output_dir = Path(segmented_path).parent
+        reply = QMessageBox.question(
+            self,
+            cfg.programName,
+            (
+                f"Segmentation complete!\n\n"
+                f"Output: {segmented_path}\n\n"
+                f"Open the output folder in your file manager?"
+            ),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if reply == QMessageBox.StandardButton.Yes:
+            open_in_file_manager(output_dir)
 
         # Auto-launch the observation so the segmented video starts playing.
         # pbLaunch_clicked validates parameters and closes the dialog with
