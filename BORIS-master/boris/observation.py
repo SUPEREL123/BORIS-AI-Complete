@@ -1290,12 +1290,34 @@ class Observation(QDialog, Ui_Form):
         classes = [c.strip() for c in text.split(",") if c.strip()]
         return classes or None
 
-    def _resolve_segmentation_output_path(self) -> Path:
+    def _ask_output_format(self) -> str | None:
+        """
+        Ask the user which output format to use. Returns the extension
+        (including the dot), or None if cancelled.
+        """
+        format_labels = [ext.lstrip(".") for ext in cfg.YOLOE_SUPPORTED_OUTPUT_FORMATS]
+        label, ok = QInputDialog.getItem(
+            self,
+            cfg.programName,
+            "Output format:",
+            format_labels,
+            format_labels.index(cfg.YOLOE_DEFAULT_OUTPUT_FORMAT.lstrip(".")),
+            False,
+        )
+        if not ok:
+            return None
+        return "." + label
+
+    def _resolve_segmentation_output_path(self, output_format: str | None = None) -> Path:
         """
         Compute the output path for the segmented video.
 
-        Layout: <project_dir>/<YOLOE_OUTPUT_SUBDIR>/<obs_id>.avi
+        Layout: <project_dir>/<YOLOE_OUTPUT_SUBDIR>/<obs_id><ext>
         Falls back to a temp directory if the project isn't saved yet.
+
+        Args:
+            output_format: file extension including the dot (e.g. ".avi", ".mp4").
+                          Defaults to cfg.YOLOE_DEFAULT_OUTPUT_FORMAT.
         """
         from . import project_functions
 
@@ -1310,7 +1332,11 @@ class Observation(QDialog, Ui_Form):
         obs_id = self.leObservationId.text().strip() or "observation"
         # Sanitize obs_id for filesystem use.
         safe_obs_id = "".join(c if c.isalnum() or c in ("-", "_", ".") else "_" for c in obs_id)
-        return out_dir / f"{safe_obs_id}.avi"
+
+        ext = output_format or cfg.YOLOE_DEFAULT_OUTPUT_FORMAT
+        if not ext.startswith("."):
+            ext = "." + ext
+        return out_dir / f"{safe_obs_id}{ext}"
 
     def pbStartSegmentation_clicked(self):
         """
@@ -1349,7 +1375,11 @@ class Observation(QDialog, Ui_Form):
         if not classes:
             return
 
-        output_path = self._resolve_segmentation_output_path()
+        output_format = self._ask_output_format()
+        if not output_format:
+            return
+
+        output_path = self._resolve_segmentation_output_path(output_format)
 
         logging.info(
             "Starting YOLOE segmentation: video=%s classes=%s output=%s",
