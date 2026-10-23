@@ -358,6 +358,28 @@ class MainWindow(QMainWindow, Ui_MainWindow):
         self.dock_ai_assistant = ai_assistant.make_ai_dock(self)
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.dock_ai_assistant)
 
+        # --- YOLOE segmentation menu items (added programmatically) ---
+        from PySide6.QtGui import QAction
+
+        self.actionSegmentAll = QAction("Segment all observations...", self)
+        self.actionSegmentAll.setStatusTip("segment_all_observations")
+        self.actionSegmentAll.triggered.connect(self.action_segment_all_observations_triggered)
+
+        self.actionViewSegmentationHistory = QAction("View segmentation history...", self)
+        self.actionViewSegmentationHistory.setStatusTip("view_segmentation_history")
+        self.actionViewSegmentationHistory.triggered.connect(self.action_view_segmentation_history_triggered)
+
+        # Add to the AI menu (or create one if it doesn't exist).
+        ai_menu = None
+        for action in self.menuBar().actions():
+            if action.text() == "AI" or "AI" in action.text():
+                ai_menu = action.menu()
+                break
+        if ai_menu is None:
+            ai_menu = self.menuBar().addMenu("AI")
+        ai_menu.addAction(self.actionSegmentAll)
+        ai_menu.addAction(self.actionViewSegmentationHistory)
+
         # set icons
         self.setWindowIcon(QIcon(":/small_logo"))
         """
