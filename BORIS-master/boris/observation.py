@@ -1400,23 +1400,12 @@ class Observation(QDialog, Ui_Form):
 
     def _on_segmentation_complete(self, segmented_path: str, original_path: str):
         """
-        Called when YOLOE finishes successfully. Asks the user whether to
-        load the segmented video into player #1.
+        Called when YOLOE finishes successfully. Automatically:
+          1. Validates the segmented video via BORIS's check_media pipeline.
+          2. Removes the original from the media list.
+          3. Persists the segmented path to the .boris project file (if saved).
+          4. Launches the observation so the segmented video starts playing.
         """
-        reply = QMessageBox.question(
-            self,
-            cfg.programName,
-            (
-                f"Segmentation complete!\n\n"
-                f"Output: {segmented_path}\n\n"
-                f"Load this video into player #1 (replacing the current media)?"
-            ),
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.Yes,
-        )
-        if reply != QMessageBox.StandardButton.Yes:
-            return
-
         # Validate the new file via BORIS's standard check_media pipeline.
         mode = "media abs path" if not self.project_file_name else "media rel path"
         error, msg = self.check_media(segmented_path, mode)
@@ -1428,30 +1417,20 @@ class Observation(QDialog, Ui_Form):
         # version takes its place in player #1.
         self._remove_media_by_path(original_path)
 
-        # Ask whether to persist the segmented path in the .boris project file.
+        # Persist the segmented path under the observation's media_info so
+        # it can be re-loaded next time the project opens.
         if self.project_file_name:
-            save_reply = QMessageBox.question(
-                self,
-                cfg.programName,
-                "Save the segmented video path to the project file?",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No,
-            )
-            if save_reply == QMessageBox.StandardButton.Yes:
-                # Store the segmented path under the observation's media_info
-                # so it can be re-loaded next time the project opens.
-                if cfg.OBSERVATIONS in self.pj and self.leObservationId.text() in self.pj[cfg.OBSERVATIONS]:
-                    obs_id = self.leObservationId.text()
-                    self.pj[cfg.OBSERVATIONS][obs_id].setdefault(cfg.MEDIA_INFO, {})
-                    self.pj[cfg.OBSERVATIONS][obs_id][cfg.MEDIA_INFO].setdefault("segmented_videos", [])
-                    if segmented_path not in self.pj[cfg.OBSERVATIONS][obs_id][cfg.MEDIA_INFO]["segmented_videos"]:
-                        self.pj[cfg.OBSERVATIONS][obs_id][cfg.MEDIA_INFO]["segmented_videos"].append(segmented_path)
+            if cfg.OBSERVATIONS in self.pj and self.leObservationId.text() in self.pj[cfg.OBSERVATIONS]:
+                obs_id = self.leObservationId.text()
+                self.pj[cfg.OBSERVATIONS][obs_id].setdefault(cfg.MEDIA_INFO, {})
+                self.pj[cfg.OBSERVATIONS][obs_id][cfg.MEDIA_INFO].setdefault("segmented_videos", [])
+                if segmented_path not in self.pj[cfg.OBSERVATIONS][obs_id][cfg.MEDIA_INFO]["segmented_videos"]:
+                    self.pj[cfg.OBSERVATIONS][obs_id][cfg.MEDIA_INFO]["segmented_videos"].append(segmented_path)
 
-        QMessageBox.information(
-            self,
-            cfg.programName,
-            f"Segmented video added to the media list.\n\nIt will be loaded into player #1 when you start the observation.",
-        )
+        # Auto-launch the observation so the segmented video starts playing.
+        # pbLaunch_clicked validates parameters and closes the dialog with
+        # done(2), which the parent window interprets as "start observation".
+        self.pbLaunch_clicked()
 
     def _remove_media_by_path(self, target_path: str):
         """Remove a media file from the listview by its absolute path."""
