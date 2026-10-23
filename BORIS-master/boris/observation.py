@@ -1308,6 +1308,27 @@ class Observation(QDialog, Ui_Form):
             return None
         return "." + label
 
+    def _ask_confidence(self) -> float | None:
+        """
+        Ask the user for the confidence threshold. Returns a float in
+        [0.0, 1.0], or None if cancelled.
+        """
+        from PySide6.QtWidgets import QInputDialog
+
+        value, ok = QInputDialog.getDouble(
+            self,
+            cfg.programName,
+            "Confidence threshold (0.0 - 1.0):\n"
+            "Lower values detect more objects but may include false positives.",
+            cfg.YOLOE_DEFAULT_CONFIDENCE,
+            0.0,
+            1.0,
+            2,
+        )
+        if not ok:
+            return None
+        return value
+
     def _resolve_segmentation_output_path(self, output_format: str | None = None) -> Path:
         """
         Compute the output path for the segmented video.
@@ -1379,6 +1400,10 @@ class Observation(QDialog, Ui_Form):
         if not output_format:
             return
 
+        confidence = self._ask_confidence()
+        if confidence is None:
+            return
+
         output_path = self._resolve_segmentation_output_path(output_format)
 
         logging.info(
@@ -1429,6 +1454,7 @@ class Observation(QDialog, Ui_Form):
             output_path=str(output_path),
             classes=classes,
             model_path=model_path,
+            conf=confidence,
         )
 
         worker.progress.connect(
