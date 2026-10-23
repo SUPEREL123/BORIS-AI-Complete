@@ -80,13 +80,28 @@ class SegmentationWorker(QObject):
 
             # Import here so the GUI starts fast and ultralytics is only
             # loaded when the user actually triggers segmentation.
-            from ultralytics import YOLOE  # type: ignore
+            try:
+                from ultralytics import YOLOE  # type: ignore
+            except ImportError as exc:
+                self.failed.emit(
+                    "The 'ultralytics' package is required for segmentation but is not installed.\n\n"
+                    "Install it with:\n"
+                    "    pip install ultralytics\n\n"
+                    f"Details: {exc}"
+                )
+                return
 
             model = YOLOE(str(self.model_path))
             model.set_classes(self.classes)
 
             self.progress.emit(15, f"Detecting classes: {', '.join(self.classes)}")
             self.progress.emit(20, f"Processing video: {self.video_path.name}")
+
+            # Estimate total frames from the video for progress reporting.
+            total_frames = self._estimate_total_frames()
+            if total_frames > 0:
+                self.progress.emit(20, f"Processing {total_frames} frames...")
+            frame_idx = 0
 
             # Run prediction. We use stream=True so we can report progress
             # frame-by-frame and honour cancellation.
@@ -101,10 +116,6 @@ class SegmentationWorker(QObject):
                 verbose=False,
             )
 
-            # Estimate total frames from the video for progress reporting.
-            total_frames = self._estimate_total_frames()
-            frame_idx = 0
-
             for r in results:
                 if self._cancelled:
                     self.failed.emit("Segmentation cancelled by user.")
@@ -114,6 +125,9 @@ class SegmentationWorker(QObject):
                 if total_frames > 0:
                     pct = 20 + int(75 * frame_idx / total_frames)
                     self.progress.emit(min(pct, 95), f"Processing frame {frame_idx}/{total_frames}")
+                else:
+                    # No frame count available; just show a running counter.
+                    self.progress.emit(min(20 + frame_idx // 10, 95), f"Processing frame {frame_idx}...")
 
             if self._cancelled:
                 self.failed.emit("Segmentation cancelled by user.")

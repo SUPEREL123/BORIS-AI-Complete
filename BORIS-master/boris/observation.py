@@ -1320,10 +1320,25 @@ class Observation(QDialog, Ui_Form):
           1. Pick media file (if multiple).
           2. Ask user for classes.
           3. Run YOLOE in a background thread with a modal progress dialog.
-          4. On success, ask whether to load the result into player #1.
+          4. On success, validate output, remove original, persist path,
+             and auto-launch the observation.
         """
         if self.twVideo1.rowCount() == 0:
             QMessageBox.warning(self, cfg.programName, "Add a media file first.")
+            return
+
+        # Verify ultralytics is installed before bothering the user with
+        # class-picker / progress dialogs.
+        try:
+            import ultralytics  # noqa: F401
+        except ImportError:
+            QMessageBox.critical(
+                self,
+                cfg.programName,
+                "The 'ultralytics' package is required for segmentation but is not installed.\n\n"
+                "Install it with:\n"
+                "    pip install ultralytics",
+            )
             return
 
         video_path = self._pick_media_for_segmentation()
