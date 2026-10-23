@@ -237,3 +237,97 @@ def run_segmentation_in_thread(
 
     thread.start()
     return thread, worker
+
+
+class BatchSegmentationController(QObject):
+    """
+    Runs multiple SegmentationWorker instances sequentially in a single
+    QThread. Emits the same signals as SegmentationWorker, plus
+    `batch_progress(int, int)` for (done, total) tracking.
+
+    Usage:
+        controller = BatchSegmentationController(jobs, parent=...)
+        controller.finished.connect(on_all_done)
+        controller.failed.connect(on_any_failed)
+        controller.batch_progress.connect(on_progress)
+        controller.start()
+    """
+
+    progress = Signal(int, str)  # percent, message (from current job)
+    finished = Signal(list)  # list of output paths (one per successful job)
+    failed = Signal(str)  # error message from the first failed job
+    batch_progress = Signal(int, int)  # done_count, total_count
+
+    def __init__(self, jobs: list[dict], parent=None):
+        """
+        Args:
+            jobs: list of dicts, each with keys:
+                  video_path, output_path, classes, model_path (optional),
+                  conf (optional).
+        """
+        super().__init__(parent)
+        self.jobs = jobs
+        self.results: list[str] = []
+        self._cancelled = False
+        self._thread: QThread | None = None
+        self._current_worker: SegmentationWorker | None = None
+
+    def cancel(self):
+        """Cancel the batch. The current job will stop at its next checkpoint."""
+        self._cancelled = True
+        if self._current_worker:
+            self._current_worker.cancel()
+
+    def start(self):
+        """Kick off the batch in a background thread."""
+        self._thread = QThread()
+        self._thread.started.connect(self._run_batch)
+        self._thread.finished.connect(self._thread.deleteLater)
+        self._thread.start()
+
+    def _run_batch(self):
+        total = len(self.jobs)
+        for idx, job in enumerate(self.jobs):
+            if self._cancelled:
+                self.failed.emit("Batch cancelled by user.")
+                self._thread.quit()
+                return
+
+            self.batch_progress.emit(idx, total)
+            self.progress.emit(0, f"Job {idx + 1}/{total}: {Path(job['video_path']).name}")
+
+            worker = SegmentationWorker(
+                video_path=job["video_path"],
+                output_path=job["output_path"],
+                classes=job["classes"],
+                model_path=job.get("model_path"),
+                conf=job.get("conf", cfg.YOLOE_DEFAULT_CONFIDENCE),
+            )
+            self._current_worker = worker
+
+            # Forward progress signals.
+            worker.progress.connect(self.progress.emit)
+
+            # Run synchronously inside this thread (we're already off the UI thread).
+            worker.run()
+
+            if self._cancelled:
+                self.failed.emit("Batch cancelled by user.")
+                self._thread.quit()
+                return
+
+            # Check the worker's output by re-resolving.
+            actual = worker._resolve_output_path()
+            if actual is None:
+                self.failed.emit(
+                    f"Job {idx + 1}/{total} produced no output: {job['video_path']}"
+                )
+                self._thread.quit()
+                return
+
+            self.results.append(str(actual))
+
+        self.batch_progress.emit(total, total)
+        self.progress.emit(100, f"Batch complete: {len(self.results)}/{total} succeeded")
+        self.finished.emit(self.results)
+        self._thread.quit()
