@@ -1070,6 +1070,34 @@ def new_observation(self, mode: str = cfg.NEW, obsId: str = "") -> None:
         observationWindow.cbCloseCurrentBehaviorsBetweenVideo.setChecked(
             self.pj[cfg.OBSERVATIONS][obsId].get(cfg.CLOSE_BEHAVIORS_BETWEEN_VIDEOS, cfg.CLOSE_BEHAVIORS_BETWEEN_VIDEOS_DEFAULT_VALUE)
         )
+
+        # Offer to re-load any saved segmented videos for this observation.
+        saved_segmented = self.pj[cfg.OBSERVATIONS][obsId].get(cfg.MEDIA_INFO, {}).get("segmented_videos", [])
+        if saved_segmented:
+            existing_paths = {
+                observationWindow.twVideo1.item(row, cfg.MEDIA_FILE_PATH_IDX).text()
+                for row in range(observationWindow.twVideo1.rowCount())
+            }
+            missing = [p for p in saved_segmented if p not in existing_paths and Path(p).exists()]
+            if missing:
+                reply = QMessageBox.question(
+                    observationWindow,
+                    cfg.programName,
+                    (
+                        f"This observation has {len(missing)} saved segmented video(s) "
+                        f"that are not currently in the media list.\n\n"
+                        f"Add them to the media list?"
+                    ),
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.Yes,
+                )
+                if reply == QMessageBox.StandardButton.Yes:
+                    for seg_path in missing:
+                        mode = "media abs path" if not observationWindow.project_file_name else "media rel path"
+                        error, msg = observationWindow.check_media(seg_path, mode)
+                        if error:
+                            logger.warning(f"Could not re-load segmented video {seg_path}: {msg}")
+
     rv = observationWindow.exec()
 
     # save geometry
