@@ -11,6 +11,7 @@ model-loading / prediction logic.
 """
 
 import logging
+import subprocess
 import sys
 import traceback
 from pathlib import Path
@@ -27,6 +28,37 @@ DEFAULT_MODEL_PATH = (
     / "BORIS_ai_agent"
     / cfg.YOLOE_DEFAULT_MODEL_FILENAME
 )
+
+
+def open_in_file_manager(path: str | Path) -> bool:
+    """
+    Open the given path in the system file manager.
+
+    On macOS, opens the path with `open` (Finder).
+    On Linux, uses `xdg-open`.
+    On Windows, uses `os.startfile`.
+
+    Returns True if the command was launched successfully.
+    """
+    path = Path(path)
+    if not path.exists():
+        logger.warning(f"Cannot open non-existent path: {path}")
+        return False
+
+    try:
+        if sys.platform == "darwin":
+            subprocess.Popen(["open", str(path)])
+        elif sys.platform.startswith("linux"):
+            subprocess.Popen(["xdg-open", str(path)])
+        elif sys.platform.startswith("win"):
+            subprocess.Popen(["explorer", str(path)])
+        else:
+            logger.warning(f"Unsupported platform for open_in_file_manager: {sys.platform}")
+            return False
+        return True
+    except Exception as exc:  # noqa: BLE001
+        logger.error(f"Failed to open {path} in file manager: {exc}")
+        return False
 
 
 class SegmentationWorker(QObject):
