@@ -54,6 +54,11 @@ NA: str = "NA"
 
 REALTIME_PLOT_CURSOR_COLOR: str = "red"
 
+# YOLOE segmentation defaults
+YOLOE_DEFAULT_MODEL_FILENAME: str = "yoloe-26l-seg.pt"
+YOLOE_DEFAULT_CONFIDENCE: float = 0.15
+YOLOE_OUTPUT_SUBDIR: str = "segmented"
+
 DARKER_DIFFERENCE = 5
 
 CTRL_KEY: str = "Ctrl"

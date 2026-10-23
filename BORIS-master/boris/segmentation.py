@@ -17,11 +17,15 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QThread, Signal
 
+from . import config as cfg
+
 logger = logging.getLogger(__name__)
 
 # Default model path: the yoloe-26l-seg.pt that ships with the project.
 DEFAULT_MODEL_PATH = (
-    Path(__file__).resolve().parent.parent.parent / "BORIS_ai_agent" / "yoloe-26l-seg.pt"
+    Path(__file__).resolve().parent.parent.parent
+    / "BORIS_ai_agent"
+    / cfg.YOLOE_DEFAULT_MODEL_FILENAME
 )
 
 
@@ -49,14 +53,14 @@ class SegmentationWorker(QObject):
         output_path: str,
         classes: list[str],
         model_path: str | None = None,
-        conf: float = 0.15,
+        conf: float | None = None,
     ):
         super().__init__()
         self.video_path = Path(video_path)
         self.output_path = Path(output_path)
         self.classes = classes
         self.model_path = Path(model_path) if model_path else DEFAULT_MODEL_PATH
-        self.conf = conf
+        self.conf = conf if conf is not None else cfg.YOLOE_DEFAULT_CONFIDENCE
         self._cancelled = False
 
     def cancel(self):

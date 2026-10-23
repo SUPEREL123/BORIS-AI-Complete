@@ -1294,7 +1294,7 @@ class Observation(QDialog, Ui_Form):
         """
         Compute the output path for the segmented video.
 
-        Layout: <project_dir>/segmented/<obs_id>.avi
+        Layout: <project_dir>/<YOLOE_OUTPUT_SUBDIR>/<obs_id>.avi
         Falls back to a temp directory if the project isn't saved yet.
         """
         from . import project_functions
@@ -1304,7 +1304,7 @@ class Observation(QDialog, Ui_Form):
         else:
             project_dir = Path(self.tmp_dir)
 
-        out_dir = project_dir / "segmented"
+        out_dir = project_dir / cfg.YOLOE_OUTPUT_SUBDIR
         out_dir.mkdir(parents=True, exist_ok=True)
 
         obs_id = self.leObservationId.text().strip() or "observation"
@@ -1350,6 +1350,13 @@ class Observation(QDialog, Ui_Form):
             return
 
         output_path = self._resolve_segmentation_output_path()
+
+        logging.info(
+            "Starting YOLOE segmentation: video=%s classes=%s output=%s",
+            video_path,
+            classes,
+            output_path,
+        )
 
         # Confirm with the user before kicking off a potentially long job.
         confirm = QMessageBox.question(
@@ -1397,10 +1404,12 @@ class Observation(QDialog, Ui_Form):
         def _on_finished(out_path: str):
             progress.setValue(100)
             progress.close()
+            logging.info("YOLOE segmentation finished: %s", out_path)
             self._on_segmentation_complete(out_path, video_path)
 
         def _on_failed(msg: str):
             progress.close()
+            logging.error("YOLOE segmentation failed: %s", msg)
             QMessageBox.critical(self, cfg.programName, f"Segmentation failed:\n\n{msg}")
 
         worker.finished.connect(_on_finished)
