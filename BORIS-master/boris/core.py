@@ -281,6 +281,9 @@ class MainWindow(QMainWindow, Ui_MainWindow):
     ffmpeg_bin: str = ""
     ffmpeg_cache_dir: str = ""
 
+    # path to YOLOE segmentation model (empty = use bundled default)
+    yoloe_model_path: str = ""
+
     # dictionary for FPS storing
     fps = 0
 

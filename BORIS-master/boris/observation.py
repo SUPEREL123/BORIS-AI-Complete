@@ -1391,10 +1391,14 @@ class Observation(QDialog, Ui_Form):
         # Spin up the worker thread.
         from .segmentation import run_segmentation_in_thread
 
+        # Use the user-configured model path if set, otherwise the bundled default.
+        model_path = getattr(self, "yoloe_model_path", "") or None
+
         thread, worker = run_segmentation_in_thread(
             video_path=str(video_path),
             output_path=str(output_path),
             classes=classes,
+            model_path=model_path,
         )
 
         worker.progress.connect(
