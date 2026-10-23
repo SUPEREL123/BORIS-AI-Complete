@@ -4102,6 +4102,166 @@ class MainWindow(QMainWindow, Ui_MainWindow):
 
         controller.start()
 
+    def action_view_segmentation_history_triggered(self):
+        """
+        Show a dialog listing all segmented videos in the current project.
+        """
+        from PySide6.QtWidgets import QDialog, QVBoxLayout, QTextEdit, QPushButton, QDialogButtonBox
+        from . import config as cfg
+        from .segmentation_export import collect_segmentation_records
+
+        records = collect_segmentation_records(self.pj or {})
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Segmentation history")
+        dialog.resize(700, 400)
+
+        layout = QVBoxLayout(dialog)
+        text = QTextEdit()
+        text.setReadOnly(True)
+
+        if not records:
+            text.setPlainText("No segmented videos found in this project.")
+        else:
+            lines = [f"Total: {len(records)} segmented video(s)\n"]
+            current_obs = None
+            for record in records:
+                if record["observation_id"] != current_obs:
+                    current_obs = record["observation_id"]
+                    lines.append(f"\n[{current_obs}]")
+                exists = "✓" if Path(record["segmented_path"]).exists() else "✗ (missing)"
+                lines.append(f"  {exists} {record['segmented_path']}")
+            text.setPlainText("\n".join(lines))
+
+        layout.addWidget(text)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(dialog.reject)
+        buttons.accepted.connect(dialog.accept)
+        layout.addWidget(buttons)
+
+        dialog.exec()
+
+    def action_segment_all_observations_triggered(self):
+        """
+        Batch-segment all observations in the current project.
+
+        Opens a dialog asking for classes, then runs YOLOE on every
+        observation's first media file sequentially using
+        BatchSegmentationController.
+        """
+        from PySide6.QtWidgets import QInputDialog, QProgressDialog, QMessageBox
+        from . import config as cfg
+        from . import project_functions
+        from .segmentation import BatchSegmentationController
+
+        if not self.pj or cfg.OBSERVATIONS not in self.pj or not self.pj[cfg.OBSERVATIONS]:
+            QMessageBox.warning(self, cfg.programName, "No observations to segment.")
+            return
+
+        # Ask for classes once.
+        text, ok = QInputDialog.getText(
+            self,
+            cfg.programName,
+            "Classes to detect for ALL observations (comma-separated):",
+            text="panda",
+        )
+        if not ok or not text.strip():
+            return
+        classes = [c.strip() for c in text.split(",") if c.strip()]
+        if not classes:
+            return
+
+        # Build the job list.
+        model_path = getattr(self, "yoloe_model_path", "") or None
+        jobs = []
+        for obs_id, obs in self.pj[cfg.OBSERVATIONS].items():
+            media_info = obs.get(cfg.MEDIA_INFO, {})
+            file_dict = obs.get(cfg.FILE, {})
+            # Find the first media file in player #1.
+            first_media = None
+            for player in sorted(file_dict.keys()):
+                media_list = file_dict.get(player, [])
+                if media_list:
+                    first_media = media_list[0]
+                    break
+            if not first_media:
+                continue
+            video_abs = project_functions.full_path(first_media, self.projectFileName)
+            if not Path(video_abs).exists():
+                continue
+
+            # Output path: <project_dir>/segmented/<obs_id>.avi
+            if self.projectFileName:
+                project_dir = Path(self.projectFileName).parent
+            else:
+                project_dir = Path(tempfile.gettempdir())
+            out_dir = project_dir / cfg.YOLOE_OUTPUT_SUBDIR
+            out_dir.mkdir(parents=True, exist_ok=True)
+            safe_obs_id = "".join(c if c.isalnum() or c in ("-", "_", ".") else "_" for c in obs_id)
+            out_path = out_dir / f"{safe_obs_id}.avi"
+
+            jobs.append({
+                "video_path": video_abs,
+                "output_path": str(out_path),
+                "classes": classes,
+                "model_path": model_path,
+            })
+
+        if not jobs:
+            QMessageBox.warning(self, cfg.programName, "No observations with media files found.")
+            return
+
+        # Confirm.
+        reply = QMessageBox.question(
+            self,
+            cfg.programName,
+            f"Segment {len(jobs)} observation(s) with classes: {', '.join(classes)}?\n\n"
+            f"This may take a long time.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.Yes,
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+
+        # Progress dialog.
+        progress = QProgressDialog(
+            f"Starting batch segmentation of {len(jobs)} observation(s)...",
+            "Cancel",
+            0,
+            len(jobs),
+            self,
+        )
+        progress.setWindowTitle("YOLOE batch segmentation")
+        progress.setWindowModality(Qt.WindowModality.ApplicationModal)
+        progress.setMinimumDuration(0)
+
+        controller = BatchSegmentationController(jobs)
+
+        def on_batch_progress(done, total):
+            progress.setValue(done)
+            progress.setLabelText(f"Segmented {done}/{total} observation(s)")
+
+        def on_finished(results):
+            progress.setValue(len(jobs))
+            progress.close()
+            QMessageBox.information(
+                self,
+                cfg.programName,
+                f"Batch complete: {len(results)}/{len(jobs)} observation(s) segmented.",
+            )
+
+        def on_failed(msg):
+            progress.close()
+            QMessageBox.critical(self, cfg.programName, f"Batch failed:\n\n{msg}")
+
+        controller.batch_progress.connect(on_batch_progress)
+        controller.finished.connect(on_finished)
+        controller.failed.connect(on_failed)
+        progress.canceled.connect(controller.cancel)
+
+        controller.start()
+
     def click_signal_from_behaviors_coding_map(self, bcm_name, behavior_codes_list: list):
         """
         handle click signal from BehaviorsCodingMapWindowClass widget
