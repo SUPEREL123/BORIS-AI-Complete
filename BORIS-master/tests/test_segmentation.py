@@ -176,3 +176,44 @@ class TestSegmentationWorkerSignals:
             classes=["panda"],
         )
         assert hasattr(worker, "failed")
+
+
+class TestBatchSegmentationController:
+    """Tests for BatchSegmentationController."""
+
+    def test_controller_stores_jobs(self, tmp_path):
+        from boris.segmentation import BatchSegmentationController
+
+        jobs = [
+            {
+                "video_path": str(tmp_path / "a.mp4"),
+                "output_path": str(tmp_path / "a.avi"),
+                "classes": ["panda"],
+            },
+            {
+                "video_path": str(tmp_path / "b.mp4"),
+                "output_path": str(tmp_path / "b.avi"),
+                "classes": ["dog"],
+            },
+        ]
+        controller = BatchSegmentationController(jobs)
+        assert controller.jobs == jobs
+        assert controller.results == []
+        assert controller._cancelled is False
+
+    def test_controller_cancel_sets_flag(self, tmp_path):
+        from boris.segmentation import BatchSegmentationController
+
+        controller = BatchSegmentationController([])
+        assert controller._cancelled is False
+        controller.cancel()
+        assert controller._cancelled is True
+
+    def test_controller_has_signals(self, tmp_path):
+        from boris.segmentation import BatchSegmentationController
+
+        controller = BatchSegmentationController([])
+        assert hasattr(controller, "progress")
+        assert hasattr(controller, "finished")
+        assert hasattr(controller, "failed")
+        assert hasattr(controller, "batch_progress")
