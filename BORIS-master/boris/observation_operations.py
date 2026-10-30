@@ -853,20 +853,30 @@ def new_observation(self, mode: str = cfg.NEW, obsId: str = "") -> None:
         observationWindow.leObservationId.setText(obsId)
 
         # check date format for old versions of BORIS app
-        try:
-            time.strptime(self.pj[cfg.OBSERVATIONS][obsId]["date"], "%Y-%m-%d %H:%M")
-            self.pj[cfg.OBSERVATIONS][obsId]["date"] = self.pj[cfg.OBSERVATIONS][obsId]["date"].replace(" ", "T") + ":00.000"
-            logger.info("Old observation date/time format was converted")
-        except ValueError:
-            pass
+        # Use .get() so observations created by external tools (which may not
+        # set a date) don't crash BORIS.
+        obs_date = self.pj[cfg.OBSERVATIONS][obsId].get("date", "")
+        if not obs_date:
+            # Observation has no date: default to now and store it.
+            obs_date = dt.datetime.now().replace(microsecond=0).isoformat()
+            self.pj[cfg.OBSERVATIONS][obsId]["date"] = obs_date
+            logger.info(f"No date found for observation {obsId}: set it to {obs_date}")
+        else:
+            try:
+                time.strptime(obs_date, "%Y-%m-%d %H:%M")
+                obs_date = obs_date.replace(" ", "T") + ":00.000"
+                self.pj[cfg.OBSERVATIONS][obsId]["date"] = obs_date
+                logger.info("Old observation date/time format was converted")
+            except ValueError:
+                pass
 
         # test new date (with msec)
-        if len(self.pj[cfg.OBSERVATIONS][obsId]["date"]) == len("yyyy-MM-ddThh:mm:ss.zzz"):
-            observationWindow.dteDate.setDateTime(QDateTime.fromString(self.pj[cfg.OBSERVATIONS][obsId]["date"], "yyyy-MM-ddThh:mm:ss.zzz"))
-        elif len(self.pj[cfg.OBSERVATIONS][obsId]["date"]) == len("yyyy-MM-ddThh:mm:ss"):
-            observationWindow.dteDate.setDateTime(QDateTime.fromString(self.pj[cfg.OBSERVATIONS][obsId]["date"], "yyyy-MM-ddThh:mm:ss"))
+        if len(obs_date) == len("yyyy-MM-ddThh:mm:ss.zzz"):
+            observationWindow.dteDate.setDateTime(QDateTime.fromString(obs_date, "yyyy-MM-ddThh:mm:ss.zzz"))
+        elif len(obs_date) == len("yyyy-MM-ddThh:mm:ss"):
+            observationWindow.dteDate.setDateTime(QDateTime.fromString(obs_date, "yyyy-MM-ddThh:mm:ss"))
 
-        observationWindow.teDescription.setPlainText(self.pj[cfg.OBSERVATIONS][obsId][cfg.DESCRIPTION])
+        observationWindow.teDescription.setPlainText(self.pj[cfg.OBSERVATIONS][obsId].get(cfg.DESCRIPTION, ""))
 
         try:
             observationWindow.mediaDurations = self.pj[cfg.OBSERVATIONS][obsId][cfg.MEDIA_INFO][cfg.LENGTH]

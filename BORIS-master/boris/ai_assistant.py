@@ -15,6 +15,7 @@ testing. REMOVE IT before committing this file to any public repo.
 Replace with os.environ.get("OPENROUTER_API_KEY") for safer use.
 """
 
+import datetime as dt
 import json
 import os
 import urllib.error
@@ -330,6 +331,7 @@ def _exec_tool(name: str, args: dict, pj: dict) -> str:
 
         obs = {
             cfg.TYPE: cfg.MEDIA,
+            "date": dt.datetime.now().replace(microsecond=0).isoformat(),
             cfg.DESCRIPTION: args.get("description", ""),
             cfg.FILE: {},
             cfg.MEDIA_INFO: {"length": {}, "fps": {}, "hasAudio": {}, "hasVideo": {}},

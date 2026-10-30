@@ -1200,13 +1200,18 @@ class Observation(QDialog, Ui_Form):
         # check if new obs and observation id already present or if edit obs and id changed
         if (self.mode == "new") or (self.mode == "edit" and self.leObservationId.text() != self.mem_obs_id):
             if self.leObservationId.text() in self.pj[cfg.OBSERVATIONS]:
+                existing_obs = self.pj[cfg.OBSERVATIONS][self.leObservationId.text()]
+                # Use .get() so observations created by external tools (which
+                # may not set every key) don't crash BORIS.
+                existing_description = existing_obs.get(cfg.DESCRIPTION, "")
+                existing_date = existing_obs.get("date", "")
                 QMessageBox.critical(
                     self,
                     cfg.programName,
                     (
                         f"The observation id <b>{self.leObservationId.text()}</b> is already used!<br>"
-                        f"{self.pj[cfg.OBSERVATIONS][self.leObservationId.text()]['description']}<br>"
-                        f"{self.pj[cfg.OBSERVATIONS][self.leObservationId.text()]['date']}"
+                        f"{existing_description}<br>"
+                        f"{existing_date}"
                     ),
                 )
                 return False
