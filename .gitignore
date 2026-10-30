@@ -82,3 +82,6 @@ BORIS_ai_agent/uploads/
 .zed/
 .codex/
 boris/BORIS-master.zip
+
+# Local Mac launcher (uses this machine’s installed BORIS runtime)
+BORIS AI.app/

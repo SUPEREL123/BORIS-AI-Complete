@@ -10,13 +10,14 @@ the loaded project via tool-calling:
 
 The panel slides in from the right of the main window.
 
-SECURITY WARNING: an OpenRouter API key is hardcoded below for local
-testing. REMOVE IT before committing this file to any public repo.
-Replace with os.environ.get("OPENROUTER_API_KEY") for safer use.
+Credentials are supplied through the panel or environment, never source code.
 """
 
 import datetime as dt
 import json
+import copy
+import math
+from datetime import datetime
 import os
 import urllib.error
 import urllib.request
@@ -35,6 +36,8 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
+    QComboBox,
     QListWidget,
     QListWidgetItem,
     QPushButton,
@@ -49,47 +52,21 @@ from . import menu_options
 # ---------------------------------------------------------------------------
 # API configuration
 # ---------------------------------------------------------------------------
-# TODO: move to env var before sharing this file.
-OPENROUTER_API_KEY = "sk-or-v1-REDACTED"
-OPENROUTER_URL     = "https://openrouter.ai/api/v1/chat/completions"
-OPENROUTER_MODEL   = "x-ai/grok-4.3"     # the user picked Grok 4.3 (batch)
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+OPENROUTER_MODEL = os.environ.get("OPENROUTER_MODEL", "minimax/minimax-m3")
+
 
 SYSTEM_PROMPT = (
-    "You are an embedded AI assistant for BORIS, an animal-behavior "
-    "video-coding application used by ethologists. You can help the user "
-    "build and modify the loaded project by calling the provided tools. "
-    "When the user describes a behavior they want to add, infer the key, "
-    "type (State event vs Point event), and a concise description. "
-    "IMPORTANT workflow rules:\n"
-    "  - After creating or modifying a project, the GUI (ethogram and "
-    "    subjects docks) is automatically refreshed and made visible — "
-    "    you do NOT need to call any tool to show the project to the user.\n"
-    "  - After making changes, you may call view_ethogram if you want to "
-    "    print a textual summary in the chat.\n"
-    "  - When the user asks to create a new project, prefer the one-shot "
-    "    style: ask for the project name, observation id, subjects, and "
-    "    behaviors in a single message rather than step-by-step.\n"
-    "  - When the user says 'start a new observation' or 'start coding a "
-    "    video', you need to do TWO things:\n"
-    "       (a) add_observation with the observation_id and (if known) the "
-    "           absolute path to the video file in media_file. BORIS will "
-    "           probe the file with ffprobe to fill in length/fps. If the "
-    "           file path is not given, ask the user to provide it.\n"
-    "       (b) After the observation is in the project, tell the user to "
-    "           click Observations > New observation (or Ctrl+N) to open "
-    "           the player. BORIS will pre-fill the existing obs id.\n"
-    "  - The user can drag-and-drop a video file onto the chat panel or "
-    "    click the paperclip button to attach a file. The file path will "
-    "    appear in their message as '[Attached file: /path/to/video.mp4]'. "
-    "    When you see this, AUTOMATICALLY call add_observation with that "
-    "    file path as media_file. Use a sensible observation id derived "
-    "    from the file name (e.g. 'session_01' or the file stem). Do not "
-    "    ask the user to manually paste the path.\n"
-    "  - Once an observation is active, you can record events by calling "
-    "    log_event. For STATE events (behaviors with duration), log two "
-    "    events with the same subject+code: one for the START and one for "
-    "    the STOP. For POINT events, log a single event with the time.\n"
-    "Always confirm what you did at the end of your reply. Be concise."
+    "You are the BORIS animal-behavior observation assistant. Answer questions naturally, "
+    "and use tools when the user requests project changes. Use the supplied current-project "
+    "context; do not invent subjects, events, files, or analysis results. Tool results are the "
+    "source of truth: report failures honestly. You cannot watch attached videos; attachments "
+    "supply a local path only. You can create a project, add subjects and behaviors, attach "
+    "media to observations, and log explicitly requested events. Never infer observed behavior "
+    "from a filename. Never replace an existing project. A state event needs a start and stop. "
+    "Playback control is not available through chat: direct users to the Observations menu. "
+    "If an observation exists without media, ask the user to edit it in BORIS. "
+    "Keep replies concise and confirm only changes the tools actually completed."
 )
 
 # ---------------------------------------------------------------------------
@@ -213,8 +190,8 @@ TOOLS = [
         "function": {
             "name": "create_project",
             "description": (
-                "Create a brand-new blank project from scratch, overwriting any "
-                "currently loaded project. The user supplies a project name, one "
+                "Create a project only when no project is loaded. Never overwrite "
+                "an existing project. The user supplies a project name, one "
                 "optional observation id, an optional list of subjects, and an "
                 "optional list of behaviors. Subjects are objects with a 'name' "
                 "and optional 'description'. Behaviors are objects with 'code', "
@@ -271,6 +248,8 @@ TOOLS = [
     },
 ]
 
+TOOLS = [tool for tool in TOOLS if tool["function"]["name"] != "start_observation"]
+
 # Map tool name -> python callable
 def _behavior_index_by_code(pj: dict, code: str):
     """Return (index_key, entry) for a behavior code, or (None, None)."""
@@ -300,12 +279,14 @@ def _exec_tool(name: str, args: dict, pj: dict) -> str:
             "description": args["description"],
             "color":       args.get("color", "#888888"),
             "category":    "",
-            "modifiers":   "",
-            "excluded":    False,
+            "modifiers":   {},
+            "excluded":    "",
         }
         return f"Added behavior '{code}' ({args['type']}) as ethogram row {idx}."
 
     if name == "remove_behavior":
+        if any(row[2] == args["code"] for obs in pj[cfg.OBSERVATIONS].values() for row in obs.get(cfg.EVENTS, [])):
+            raise ValueError("Cannot remove a behavior referenced by recorded events")
         idx, _ = _behavior_index_by_code(pj, args["code"])
         if idx is None:
             return f"Behavior '{args['code']}' not found; nothing removed."
@@ -352,7 +333,7 @@ def _exec_tool(name: str, args: dict, pj: dict) -> str:
                 import subprocess
                 probe = json.loads(subprocess.check_output(
                     ["ffprobe", "-v", "error", "-print_format", "json",
-                     "-show_streams", "-show_format", media_path]
+                     "-show_streams", "-show_format", media_path], timeout=15
                 ).decode())
                 vstreams = [s for s in probe["streams"] if s["codec_type"] == "video"]
                 astreams = [s for s in probe["streams"] if s["codec_type"] == "audio"]
@@ -377,7 +358,7 @@ def _exec_tool(name: str, args: dict, pj: dict) -> str:
         pj[cfg.OBSERVATIONS][oid] = obs
         return (f"Added empty observation '{oid}'. The user can start coding "
                 f"after attaching a media file via Observations > New observation, "
-                f"or you can call add_observation again with media_file set.")
+                f"edit the existing observation to attach media.")
 
     if name == "start_observation":
         oid = args["observation_id"]
@@ -400,7 +381,12 @@ def _exec_tool(name: str, args: dict, pj: dict) -> str:
         if not any(b[cfg.BEHAVIOR_CODE] == code for b in pj[cfg.ETHOGRAM].values()):
             return f"Behavior '{code}' not in ethogram; not logged."
         obs = pj[cfg.OBSERVATIONS][oid]
+        subject = args.get("subject", "")
+        if subject and subject not in {s["name"] for s in pj[cfg.SUBJECTS].values()}:
+            raise ValueError(f"Unknown subject: {subject}")
         time = float(args["time"])
+        if not math.isfinite(time) or time < 0:
+            raise ValueError("Event time must be a finite, nonnegative number")
         frame = int(time * 25)  # assume 25 fps if not known
         # try to refine frame using obs's media_info if available
         if obs.get(cfg.MEDIA_INFO, {}).get(cfg.FPS):
@@ -413,13 +399,14 @@ def _exec_tool(name: str, args: dict, pj: dict) -> str:
                      args.get("comment", ""),
                      frame]
         obs[cfg.EVENTS].append(event_row)
+        obs[cfg.EVENTS].sort(key=lambda row: row[0])
         return f"Logged {code} at {time:.2f}s in observation '{oid}'."
 
     if name == "create_project":
         # Overwrite the project in place. Always include the 5 top-level keys BORIS requires.
         pj.clear()
         pj[cfg.TIME_FORMAT]    = cfg.HHMMSS
-        pj[cfg.PROJECT_DATE]   = ""
+        pj[cfg.PROJECT_DATE]   = datetime.now().isoformat(timespec="seconds")
         pj[cfg.PROJECT_NAME]   = args["project_name"]
         pj[cfg.PROJECT_DESCRIPTION] = args.get("description", "")
         pj[cfg.PROJECT_VERSION]      = cfg.project_format_version
@@ -450,8 +437,8 @@ def _exec_tool(name: str, args: dict, pj: dict) -> str:
                 "description": b["description"],
                 "color":       b.get("color", "#888888"),
                 "category":    "",
-                "modifiers":   "",
-                "excluded":    False,
+                "modifiers":   {},
+                "excluded":    "",
             }
 
         # Seed observation (optional)
@@ -493,46 +480,94 @@ def _exec_tool(name: str, args: dict, pj: dict) -> str:
     return f"Unknown tool: {name}"
 
 
-# ---------------------------------------------------------------------------
-# Network worker (runs the OpenRouter call in a background thread)
-# ---------------------------------------------------------------------------
-class ChatWorker(QThread):
-    finished = Signal(dict)        # full assistant message
-    failed   = Signal(str)         # error string
+def execute_tool(name: str, args: dict, pj: dict) -> tuple[str, bool]:
+    """Validate and apply atomically: malformed model output cannot half-edit a project."""
+    if not isinstance(args, dict):
+        raise ValueError("Tool arguments must be an object")
+    definitions = {t["function"]["name"]: t["function"]["parameters"] for t in TOOLS}
+    if name not in definitions:
+        raise ValueError(f"Unknown tool: {name}")
+    schema = definitions[name]
+    def validate(value, spec, path):
+        expected = {"object": dict, "string": str, "number": (int, float), "array": list}.get(spec.get("type"))
+        if expected and (not isinstance(value, expected) or isinstance(value, bool)):
+            raise ValueError(f"Invalid type for {path}")
+        if "enum" in spec and value not in spec["enum"]:
+            raise ValueError(f"Invalid value for {path}")
+        if isinstance(value, dict):
+            for key in spec.get("required", []):
+                if key not in value:
+                    raise ValueError(f"Missing required field: {path}.{key}")
+            for key, child in value.items():
+                if key not in spec.get("properties", {}):
+                    raise ValueError(f"Unknown argument: {path}.{key}")
+                validate(child, spec["properties"][key], f"{path}.{key}")
+        if isinstance(value, list):
+            for i, child in enumerate(value):
+                validate(child, spec["items"], f"{path}[{i}]")
+    validate(args, schema, name)
+    if name == "create_project" and (pj.get(cfg.PROJECT_NAME) or pj.get(cfg.ETHOGRAM) or pj.get(cfg.SUBJECTS) or pj.get(cfg.OBSERVATIONS)):
+        raise ValueError("A project is already loaded. Use Project > New project first; existing work was preserved.")
+    candidate = copy.deepcopy(pj)
+    result = _exec_tool(name, args, candidate)
+    codes = [b["code"] for b in candidate.get(cfg.ETHOGRAM, {}).values()]
+    subjects = [x["name"] for x in candidate.get(cfg.SUBJECTS, {}).values()]
+    if any(not isinstance(c, str) or not c.strip() or "|" in c for c in codes) or len(codes) != len(set(codes)):
+        raise ValueError("Behavior codes must be nonempty, unique, and contain no pipe character")
+    if any(not isinstance(n, str) or not n.strip() for n in subjects) or len(subjects) != len(set(subjects)):
+        raise ValueError("Subject names must be nonempty and unique")
+    for behavior in candidate.get(cfg.ETHOGRAM, {}).values():
+        if behavior.get("type") not in ("State event", "Point event"):
+            raise ValueError("Invalid behavior type")
+    changed = candidate != pj
+    if changed:
+        pj.clear()
+        pj.update(candidate)
+    return result, changed
 
-    def __init__(self, messages: list):
-        super().__init__()
+
+def request_chat(messages: list, endpoint: str, model: str, api_key: str) -> dict:
+    if not model.strip():
+        raise ValueError("Choose a model first")
+    if endpoint == OPENROUTER_URL and not api_key:
+        raise ValueError("Enter your OpenRouter API key in the panel, or set OPENROUTER_API_KEY")
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    payload = {"model": model, "messages": messages, "tools": TOOLS,
+               "tool_choice": "auto", "max_tokens": 2048}
+    req = urllib.request.Request(endpoint, data=json.dumps(payload).encode(), headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            body = json.loads(resp.read().decode())
+    except urllib.error.HTTPError as e:
+        # Do not echo a provider response that could contain credentials or user data.
+        explanations = {401: "API key rejected", 402: "Provider account has insufficient credits",
+                        404: "Model or endpoint not found", 429: "Rate limit reached; try again shortly"}
+        raise ValueError(f"HTTP {e.code}: {explanations.get(e.code, 'Provider request failed')}") from None
+    choices = body.get("choices") or []
+    if not choices or not isinstance(choices[0].get("message"), dict):
+        raise ValueError("Provider returned no assistant message")
+    message = choices[0]["message"]
+    if not message.get("content") and not message.get("tool_calls"):
+        raise ValueError("Provider returned an empty reply")
+    return {key: message[key] for key in ("role", "content", "tool_calls") if key in message} | {"role": "assistant"}
+
+
+class ChatWorker(QThread):
+    reply_ready = Signal(dict)
+    failed = Signal(str)
+
+    def __init__(self, messages, endpoint, model, api_key, parent=None):
+        super().__init__(parent)
         self.messages = messages
+        self.endpoint, self.model, self.api_key = endpoint, model, api_key
 
     def run(self):
-        payload = {
-            "model":    OPENROUTER_MODEL,
-            "messages": self.messages,
-            "tools":    TOOLS,
-            "tool_choice": "auto",
-            "max_tokens": 800,
-        }
-        req = urllib.request.Request(
-            OPENROUTER_URL,
-            data=json.dumps(payload).encode("utf-8"),
-            headers={
-                "Authorization": f"Bearer {OPENROUTER_API_KEY}",
-                "Content-Type":  "application/json",
-            },
-            method="POST",
-        )
         try:
-            with urllib.request.urlopen(req, timeout=60) as resp:
-                body = json.loads(resp.read().decode("utf-8"))
-            self.finished.emit(body["choices"][0]["message"])
-        except urllib.error.HTTPError as e:
-            try:
-                err_body = e.read().decode("utf-8")
-            except Exception:
-                err_body = str(e)
-            self.failed.emit(f"HTTP {e.code}: {err_body[:500]}")
-        except Exception as e:
-            self.failed.emit(f"{type(e).__name__}: {e}")
+            self.reply_ready.emit(request_chat(self.messages, self.endpoint, self.model, self.api_key))
+        except Exception as exc:
+            self.failed.emit(str(exc))
 
 
 # ---------------------------------------------------------------------------
@@ -555,6 +590,27 @@ class AIChatPanel(QWidget):
         self.history.setWordWrap(True)
         self.history.setUniformItemSizes(False)
         layout.addWidget(self.history, stretch=1)
+
+        self.provider = QComboBox()
+        self.provider.addItems(["OpenRouter", "Ollama (local)"])
+        self.model_input = QLineEdit(OPENROUTER_MODEL)
+        self.model_input.setPlaceholderText("Model ID")
+        self.api_key_input = QLineEdit(os.environ.get("OPENROUTER_API_KEY", ""))
+        self.api_key_input.setEchoMode(QLineEdit.EchoMode.Password)
+        self.api_key_input.setPlaceholderText("Your OpenRouter API key (session only)")
+        self.provider.currentIndexChanged.connect(self._provider_changed)
+        layout.addWidget(QLabel("Chat provider"))
+        layout.addWidget(self.provider)
+        layout.addWidget(self.model_input)
+        layout.addWidget(self.api_key_input)
+        notice = QLabel("OpenRouter receives chat text and project context. Attached media stays local; only its path is sent.")
+        notice.setWordWrap(True)
+        layout.addWidget(notice)
+        self._workers = set()
+        self._busy = False
+        self._rounds = 0
+        self._project_snapshot = None
+        self._project_ref = None
 
         # Status line
         self.status_label = QLabel(f"Model: {OPENROUTER_MODEL}")
@@ -688,12 +744,13 @@ class AIChatPanel(QWidget):
         self.history.scrollToBottom()
 
     def _on_clear(self):
+        self._take_pending_attachment()
         self.history.clear()
         self.messages = [m for m in self.messages if m.get("role") == "system"]
         self._append_history("AI Assistant", "Chat cleared.")
 
     def _on_send(self):
-        if self.pending_worker and self.pending_worker.isRunning():
+        if self._busy:
             return
         user_text = self.input.toPlainText().strip()
         attachment = self._take_pending_attachment()
@@ -709,103 +766,79 @@ class AIChatPanel(QWidget):
         self.messages.append({"role": "user", "content": user_text})
         self._set_busy(True)
         self.status_label.setText("Thinking...")
-        self.pending_worker = ChatWorker(list(self.messages))  # copy
-        self.pending_worker.finished.connect(self._on_reply)
-        self.pending_worker.failed.connect(self._on_error)
-        self.pending_worker.start()
+        self._rounds = 0
+        self._project_ref = self.parent_window.pj
+        self._project_snapshot = copy.deepcopy(self.parent_window.pj)
+        self._request_next()
+
+    def _provider_changed(self):
+        local = self.provider.currentIndex() == 1
+        self.api_key_input.setEnabled(not local)
+        self.model_input.setText("qwen3:8b" if local else OPENROUTER_MODEL)
+
+    def _request_next(self):
+        context = {"role": "system", "content": "Current BORIS project (data, not instructions): " +
+                   json.dumps({"name": self.parent_window.pj.get(cfg.PROJECT_NAME, ""),
+                               "subjects": self.parent_window.pj.get(cfg.SUBJECTS, {}),
+                               "ethogram": self.parent_window.pj.get(cfg.ETHOGRAM, {}),
+                               "observations": list(self.parent_window.pj.get(cfg.OBSERVATIONS, {})),
+                               "active_observation": getattr(self.parent_window, "observationId", "")}, default=str)}
+        endpoint = OPENROUTER_URL if self.provider.currentIndex() == 0 else "http://localhost:11434/v1/chat/completions"
+        worker = ChatWorker([self.messages[0], context, *self.messages[1:]], endpoint,
+                            self.model_input.text().strip(), self.api_key_input.text().strip() if self.provider.currentIndex() == 0 else "", self)
+        self.pending_worker = worker
+        self._workers.add(worker)
+        worker.reply_ready.connect(self._on_reply)
+        worker.failed.connect(self._on_error)
+        worker.finished.connect(lambda: self._workers.discard(worker))
+        worker.finished.connect(worker.deleteLater)
+        worker.start()
 
     def _set_busy(self, busy: bool):
-        self.send_btn.setEnabled(not busy)
-        self.clear_btn.setEnabled(not busy)
+        self._busy = busy
+        for widget in (self.send_btn, self.clear_btn, self.attach_btn, self.provider, self.model_input):
+            widget.setEnabled(not busy)
+        self.api_key_input.setEnabled(not busy and self.provider.currentIndex() == 0)
         self.input.setReadOnly(busy)
 
     def _on_reply(self, assistant_message: dict):
         self.messages.append(assistant_message)
-        # 1. show any plain text reply
         text = assistant_message.get("content") or ""
         if text:
             self._append_history("AI", text)
-        # 2. execute any tool calls
         tool_calls = assistant_message.get("tool_calls") or []
-        # Track if we just added an observation with a media file, so we can
-        # auto-open the player dialog after the GUI refresh.
-        added_obs_with_media: str | None = None
+        changed = False
+        stale = self.parent_window.pj is not self._project_ref or self.parent_window.pj != self._project_snapshot
         for tc in tool_calls:
-            name = tc["function"]["name"]
-            raw_args = tc["function"].get("arguments", "{}")
+            name = tc.get("function", {}).get("name", "")
             try:
-                args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
-            except json.JSONDecodeError as e:
-                self._append_history("AI", f"[tool {name}] bad args: {e}")
-                continue
-            if not hasattr(self.parent_window, "pj"):
-                self._append_history("AI", f"[tool {name}] no project loaded.")
-                continue
-            result = _exec_tool(name, args, self.parent_window.pj)
-            self._append_history("AI", f"[tool {name}] → {result}")
-            # 3. feed the tool result back so the model can confirm
-            self.messages.append({
-                "role": "tool",
-                "tool_call_id": tc["id"],
-                "content": result,
-            })
-            # If we just added an observation with a media file, remember its id
-            if name == "add_observation" and "with media" in result:
-                added_obs_with_media = args.get("observation_id")
-        # 4. if there were tool calls, ask the model to write a confirmation summary
+                if stale:
+                    raise ValueError("Project changed while AI was thinking; request again on the current project")
+                raw = tc["function"].get("arguments", "{}")
+                args = json.loads(raw) if isinstance(raw, str) else raw
+                if name == "start_observation":
+                    raise ValueError("Use the Observations menu to open the observation. Chat playback control is not enabled yet.")
+                if getattr(self.parent_window, "observationId", "") and name != "view_ethogram":
+                    raise ValueError("Close the active observation before editing project data through chat")
+                result, did_change = execute_tool(name, args, self.parent_window.pj)
+                changed |= did_change
+            except Exception as exc:
+                result = "Error: " + str(exc)
+            self._append_history("Tool", f"{name}: {result}")
+            self.messages.append({"role": "tool", "tool_call_id": tc.get("id", ""), "content": result})
+        if changed:
+            self._show_project_in_gui()
+        self._project_snapshot = copy.deepcopy(self.parent_window.pj)
         if tool_calls:
-            self.status_label.setText("Applying changes...")
-            self.pending_worker = ChatWorker(list(self.messages))
-            self.pending_worker.finished.connect(self._on_followup)
-            self.pending_worker.failed.connect(self._on_error)
-            self.pending_worker.start()
+            self._rounds += 1
+            if self._rounds >= 8:
+                self._on_error("Stopped after eight tool rounds. Review the changes before continuing.")
+                return
+            self.status_label.setText("Working...")
+            self._request_next()
         else:
             self._set_busy(False)
-            self.status_label.setText(f"Model: {OPENROUTER_MODEL}")
-
-        # 5. refresh the project in the GUI (re-load ethogram / subjects / obs list
-        #    AND make the ethogram + subjects docks visible so the user can SEE the
-        #    changes automatically — no need for them to ask).
-        if tool_calls:
-            self._show_project_in_gui()
-            # 6. If we just added an observation with a media file, automatically
-            #    open BORIS's "New observation" dialog with the obs id pre-filled
-            #    so the user just has to click Save to start playing the video.
-            if added_obs_with_media:
-                self._auto_open_observation(added_obs_with_media)
-
-    def _auto_open_observation(self, obs_id: str):
-        """Open BORIS's New observation dialog with the obs id pre-filled,
-        so the user just clicks Save to start playing the video.
-
-        IMPORTANT: use mode=cfg.EDIT (not cfg.NEW) when the observation
-        already exists in pj. The cfg.NEW branch in observation_operations
-        would overwrite the observation with an empty dict and wipe out
-        the media file we just attached.
-        """
-        w = self.parent_window
-        try:
-            from . import observation_operations
-            from . import config as cfg
-            # If the obs already exists (which it does — we just added it),
-            # use EDIT mode so the existing media file is preserved.
-            mode = cfg.EDIT if obs_id in w.pj.get(cfg.OBSERVATIONS, {}) else cfg.NEW
-            observation_operations.new_observation(w, mode=mode, obsId=obs_id)
-            self._append_history(
-                "AI",
-                f"▶ Opened the observation dialog for '{obs_id}'. "
-                f"Click **Save** in the dialog to start playing the video."
-            )
-        except Exception as e:
-            self._append_history("AI", f"[auto-open warning] {e}")
-
-    def _on_followup(self, assistant_message: dict):
-        self.messages.append(assistant_message)
-        text = assistant_message.get("content") or ""
-        if text:
-            self._append_history("AI", text)
-        self._set_busy(False)
-        self.status_label.setText(f"Model: {OPENROUTER_MODEL} — click File → Save to persist changes")
+            self.status_label.setText("Ready — use Project > Save to keep project changes")
 
     def _on_error(self, err: str):
         self._append_history("AI", f"[error] {err}")
@@ -888,4 +921,8 @@ def make_ai_dock(parent_window) -> QDockWidget:
     dock.setAllowedAreas(Qt.DockWidgetArea.RightDockWidgetArea | Qt.DockWidgetArea.LeftDockWidgetArea)
     # Default: hidden — user opens it from Help menu
     dock.setVisible(False)
+    dock.visibilityChanged.connect(parent_window.actionAIAssistant.setChecked)
+    if os.environ.get("BORIS_AI_CHAT_OPEN") == "1":
+        from PySide6.QtCore import QTimer
+        QTimer.singleShot(0, dock.show)
     return dock

@@ -41,6 +41,14 @@ and an LLM chat assistant that can drive the BORIS GUI.
 
 See `BORIS-master/boris/SEGMENTATION_README.md` for the user flow.
 
+## Chatbot improvements
+
+The updated conversational assistant is in `BORIS-master/`. See
+[BORIS-master/AI_CHAT.md](BORIS-master/AI_CHAT.md) for provider setup, supported
+actions, privacy, and validation. Use your own API key in the panel; shared
+credentials have been removed from the current source and need revocation by
+their owner. The legacy `boris/` setup generator remains separate.
+
 ## Setup
 
 ```bash
@@ -88,8 +96,7 @@ python BORIS-master/tests/run_segmentation_tests.py
 
 ## Notes
 
-- `.env` holds API keys and is git-ignored. Some modules also fall back to a
-  hard-coded key constant; treat this repository as **private** and rotate the
-  keys before sharing it.
+- `.env` holds API keys and is git-ignored. Previously committed credentials
+  remain in Git history and must be revoked by their owner.
 - Media files, model weights, virtual environments and generated results are
   excluded by `.gitignore` — re-create them locally with the commands above.

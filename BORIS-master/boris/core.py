@@ -4001,8 +4001,7 @@ class MainWindow(QMainWindow, Ui_MainWindow):
         self.dock_ai_assistant.setVisible(visible)
         if visible:
             self.dock_ai_assistant.raise_()
-        # Keep the menu checkmark in sync if the user closes the dock via its X
-        self.dock_ai_assistant.visibilityChanged.connect(self.actionAIAssistant.setChecked)
+
 
     def action_segment_all_observations_triggered(self):
         """
@@ -5860,6 +5859,14 @@ class MainWindow(QMainWindow, Ui_MainWindow):
          and close program
         """
         logger.debug("function: closeEvent")
+
+        panel = self.dock_ai_assistant.widget()
+        if panel._workers:
+            panel.status_label.setText("Wait for the current AI request before closing BORIS")
+            self.dock_ai_assistant.show()
+            event.ignore()
+            return
+
 
         # close MPV in IPC mode
         if self.MPV_IPC_MODE:
