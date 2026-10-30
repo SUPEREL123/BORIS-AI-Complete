@@ -61,6 +61,7 @@ def test_chat_runs_multiple_tool_rounds_and_supplies_context(qapp, monkeypatch):
     monkeypatch.setattr(ai, 'OPENROUTER_URL', f'http://127.0.0.1:{server.server_port}/chat/completions')
     window = QMainWindow(); window.pj = copy.deepcopy(cfg.EMPTY_PROJECT); window.observationId = ''
     panel = ai.AIChatPanel(window)
+    monkeypatch.setattr(panel, 'ensure_project', lambda:True)
     panel.api_key_input.setText('test-key')
     monkeypatch.setattr(panel, '_show_project_in_gui', lambda: None)
     try:

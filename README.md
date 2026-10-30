@@ -1,102 +1,174 @@
-# BORIS with AI — Animal Behaviour Observation + LLM Video Analysis
+# BORIS with AI
 
-A working tree combining the upstream [BORIS](https://github.com/olivierfriard/boris)
-behaviour-observation application with a set of AI agents that add
-YOLOE video segmentation, VLM (vision-language model) video understanding,
-and an LLM chat assistant that can drive the BORIS GUI.
+Use chat to segment and track animals, assign tracks to subjects, and save human behavior labels in a BORIS project. The desktop workflow combines **MiniMax M3 through OpenRouter**, **local YOLOE segmentation with ByteTrack IDs**, and **BORIS's native event format**.
 
-## Layout
+**Create/open project → segment from chat → assign subjects → label behavior → export individuals**
 
-| Path | What it is |
-|---|---|
-| `boris/` | Upstream BORIS source (v9.13.0) plus the AI Chat dock widget. Previously a nested git repo, now in-tree. |
-| `BORIS-master/` | Upstream BORIS source (v9.15.0) with the YOLOE segmentation integration — `segmentation.py`, `segmentation_cli.py`, `segmentation_export.py` and tests. |
-| `BORIS_ai_agent/` | The AI agent layer: web platforms, VLM pipelines, segmentation servers. |
-| `demo_project/` | A sample `.boris` project plus headless open/verify scripts. |
-| `m3.1/`, `minimax_ai_comparison/` | Dashboard HTML and MiniMax comparison notes. |
-| `.env.example` | Template for the API keys the code reads. |
+[Visual walkthrough](#visual-walkthrough) · [Install on macOS](#install-on-macos) · [Run](#run) · [Tests](#tests) · [Detailed guide](BORIS-master/AI_CHAT.md)
 
-## Components
+## Visual walkthrough
 
-### AI agent layer (`BORIS_ai_agent/`)
+These screenshots come from the running macOS app using a short elephant video. The example walking interval was entered manually; YOLOE supplies masks and track IDs, not behavior labels. Click any screenshot to view it at full size.
 
-| File | Purpose |
-|---|---|
-| `main.py` | Web UI that turns a plain-English description into a BORIS project setup (`.boris` file) via a Tencent HY3 preview model. |
-| `vlm_server.py` | Standalone VLM server (port 5002) for single-frame animal detection + description. |
-| `V3.py` | First-frame animal detection and VLM description (OpenRouter). |
-| `V4.py` | Full-video VLM pipeline at a configurable FPS, with token/cost accounting. |
-| `combined_app.py` | Integrated segmentation + VLM detection app (port 5004). |
-| `v4_viewer.py` | Web viewer for V4 results (port 5003). |
-| `local_seg_web.py` | YOLOE local segmentation web platform with progress bar and timeline. |
-| `detect_walking.py` | Walking-action detection on video and images. |
-| `run_yoloe_server.py`, `run_yoloe_local.py` | Standalone YOLOE segmentation entry points. |
+### 1. Create or open a project
 
-### BORIS segmentation integration (`BORIS-master/boris/`)
+The app asks for a project before you begin. Enter a **Project name** and choose the `.boris` file location. Optionally enter comma-separated subjects, such as `Elephant_A, Elephant_B`, and state behaviors, such as `walking, resting`. Click **Create project**, or **Open existing project…** to continue saved work.
 
-- `segmentation.py` — in-app YOLOE segmentation on an observation's media
-- `segmentation_cli.py` — command-line entry point
-- `segmentation_export.py` — JSON/CSV metadata export
-- `ai_assistant.py` — OpenRouter chat panel with tool-calling over the loaded project
+![Project setup with a project name, save location, elephant subjects, and walking/resting behaviors](docs/screenshots/01-project-setup.jpg)
 
-See `BORIS-master/boris/SEGMENTATION_README.md` for the user flow.
+*The behaviors entered here are state events. You can add point events later in the labeling window.*
 
-## Chatbot improvements
+### 2. Ask chat to segment the video
 
-The updated conversational assistant is in `BORIS-master/`. See
-[BORIS-master/AI_CHAT.md](BORIS-master/AI_CHAT.md) for provider setup, supported
-actions, privacy, and validation. Use your own API key in the panel; shared
-credentials have been removed from the current source and need revocation by
-their owner. The legacy `boris/` setup generator remains separate.
+In **AI Assistant**, choose **OpenRouter**, enter your own API key, and use model ID `minimax/minimax-m3`. The key lasts for the current app session. Select a video with **📎**, drag it onto chat, or paste its absolute path into **Video path**.
 
-## Setup
+Then send:
+
+> Segment elephants in this video with tracking IDs. Process all 8 seconds.
+
+<a href="docs/screenshots/02-chat-command.jpg"><img src="docs/screenshots/02-chat-command.jpg" alt="AI Assistant showing the OpenRouter provider, MiniMax M3 model, video path, and an animal-tracking chat command; API key field is empty" width="560"></a>
+
+*The chat panel is undocked here for readability; the same controls appear docked in the main window. The screenshot deliberately contains no API key.*
+
+Processing runs locally with progress and a **Cancel segmentation** button. The review window opens when the annotated video is ready. For another animal, change the category name in your command—for example, `dolphins`, `cats`, or `dogs`.
+
+<details>
+<summary>Get the elephant sample used in these screenshots</summary>
+
+The source is Cloudinary's public [elephant sample MP4](https://res.cloudinary.com/demo/video/upload/elephants.mp4). On macOS, these commands download it to Downloads and create an eight-second sample containing the herd:
 
 ```bash
-# Python 3.10+ for the agent layer, 3.12+ recommended
-python3 -m venv .venv
-source .venv/bin/activate
+curl -fL https://res.cloudinary.com/demo/video/upload/elephants.mp4 \
+  -o "$HOME/Downloads/elephants-original.mp4"
 
-# BORIS itself (PySide6 app). `boris/` and `BORIS-master/` are two snapshots
-# of the same package name, so install one of them, not both:
-pip install -e BORIS-master
-
-# ...or use the uv lockfile:
-uv sync --project boris
-
-cp .env.example .env      # then fill in OPENROUTER_API_KEY
+ffmpeg -ss 10 -i "$HOME/Downloads/elephants-original.mp4" \
+  -t 8 -an -vf 'scale=960:-2,fps=15' -c:v libx264 -crf 20 \
+  "$HOME/Downloads/elephants-tracking-sample.mp4"
 ```
 
-Large assets are **not** committed and must be obtained separately:
+Choose `elephants-tracking-sample.mp4` in the app. The screenshot file paths are examples from the demo machine; select your own local file.
 
-- `yoloe-26l-seg.pt` — YOLOE segmentation weights (~76 MB)
-- `yolov8n-seg.pt`, `yolov8n-oiv7.pt` — smaller YOLO weights
-- Test videos — generate or download your own; only small clips are kept
+</details>
 
-## Running
+### 3. Assign a tracked animal to a subject
+
+Pause or scrub through the annotated video. Click an animal's mask, or choose its ID in **Track**. Select a **Subject**, then click **Assign track → subject**. In this example, `id:1` is assigned to `Elephant_A`.
+
+![Animal masks and track IDs in the reviewer, with track 1 assigned to Elephant_A](docs/screenshots/03-assign-track.jpg)
+
+Use **Add subject…** if needed. If one animal has several fragmented IDs, you can assign those fragments to the same subject after reviewing them. IDs can switch when animals overlap or disappear, so a track ID alone does not establish an animal's identity.
+
+### 4. Label behavior in the same player
+
+Choose a behavior from the ethogram, or use **Add behavior…**.
+
+- **State event:** seek to the beginning and click **Start state**; play or seek to the end, then click **Stop state + save**.
+- **Point event:** seek to the event and click **Log point now**.
+
+![Reviewer showing a manually saved walking interval for Elephant_A, starting at 2.000 seconds and stopping at 4.000 seconds](docs/screenshots/04-label-behavior.jpg)
+
+*Here, the demonstration interval is 2–4 seconds. Both boundaries are saved together using the original video's timestamps.*
+
+Assignments and completed labels save automatically to the project. **Cancel start** discards an unfinished interval; **Undo last review label** removes the last label made in this review. Double-click a saved event row to seek to its time.
+
+### 5. Continue in native BORIS
+
+Click **Open original observation in BORIS**. The original source video opens in BORIS's normal coding interface, with your subjects, ethogram, and saved events already present.
+
+![BORIS native observation showing saved event rows at two and four seconds for Elephant_A](docs/screenshots/05-native-boris-events.jpg)
+
+*These are ordinary BORIS events, with review provenance in their comments. On this macOS build, original-video playback opens in a separate MPV window. Close the active observation before returning to the tracked-animal labeling window.*
+
+### 6. Extract an individual
+
+In the reviewer, select a track assigned to the subject you want. Choose **Individual crop** or **Masked individual (black background)**, then click **Export assigned individual**.
+
+![The exported eight-second individual crop opened in QuickTime Player](docs/screenshots/06-individual-export.jpg)
+
+Exports use the original video pixels, without the colored segmentation overlay. All track fragments assigned to that subject are included. A rectangular crop can include neighboring animals; choose the masked option to remove pixels outside the selected masks.
+
+The exported MP4 is silent and keeps the reviewed interval's duration, including blank frames when the subject is not detected. Masked MP4s use a black background, not transparency. A `manifest.json` records the subject, track IDs, and source interval alongside the video.
+
+## What is saved
+
+- **Your `.boris` project:** subjects, ethogram, ordinary behavior events, track assignments, and segmentation result references. Saved results reappear when you reopen the project.
+- **`ai_results/<run-id>/`:** annotated MP4, preview image, detection CSV, per-frame mask polygons, and run summary.
+- **`ai_results/<run-id>/individuals/<export-id>/`:** individual MP4 and export manifest.
+
+Keep the original videos and result folders with the project. Paths are currently absolute, so moving the files to another computer may require updating their locations. Generated videos, model weights, and local projects are git-ignored.
+
+The current workflow supports **animal segmentation, tracking IDs, and human behavior coding**. It does not automatically recognize actions. Use BORIS's standard editor for behaviors with modifiers or coding maps.
+
+## Install on macOS
+
+The desktop implementation is in **`BORIS-master/`** and requires **Python 3.13**. Use separate environments for BORIS and YOLOE so their dependencies remain isolated.
 
 ```bash
-# BORIS GUI (macOS)
-./BORIS-master/run_boris.command
+# Install system dependencies if needed.
+brew install uv mpv ffmpeg
 
-# AI agent web platform
-cd BORIS_ai_agent && python main.py
+# BORIS desktop runtime.
+uv venv --python 3.13 BORIS-master/.venv
+uv pip install --python BORIS-master/.venv/bin/python -e BORIS-master
 
-# Standalone VLM server
-cd BORIS_ai_agent && python vlm_server.py
-
-# YOLOE segmentation CLI
-python -m boris.segmentation_cli --help
+# Local animal segmentation and tracking runtime.
+uv venv --python 3.13 .venv-yoloe
+uv pip install --python .venv-yoloe/bin/python \
+  'ultralytics>=8.4.0' pip 'lap>=0.5.12' scipy
 ```
+
+The first segmentation run downloads `yoloe-26s-seg.pt` and its text encoder. Inference uses Apple MPS when available, otherwise CPU. For custom inference/cache locations, see [the detailed guide](BORIS-master/AI_CHAT.md#inference-environment).
+
+## Run
+
+```bash
+# Start the desktop app with AI Assistant visible.
+BORIS_AI_CHAT_OPEN=1 ./BORIS-master/run_boris.command
+```
+
+On the configured demo Mac, you can also double-click **BORIS AI.app**. That local launcher is machine-specific and is not part of a fresh checkout.
+
+The desktop chat panel reads the key entered in its password field, or `OPENROUTER_API_KEY` from the environment. It does **not** automatically load the repository's `.env` file. Chat text, project context, and result summaries go to OpenRouter; video inference stays local, and video frames/masks are not uploaded by chat.
 
 ## Tests
 
 ```bash
+QT_QPA_PLATFORM=offscreen PYTHONPATH=BORIS-master \
+  BORIS-master/.venv/bin/python -m pytest \
+  BORIS-master/tests/test_ai_assistant.py \
+  BORIS-master/tests/test_chat_segmentation.py \
+  BORIS-master/tests/test_animal_review_project.py -q
+```
+
+The focused suite has **13 tests** covering project-first setup, project preservation, chat/tool sequencing, process success/failure/cancellation, track assignment, source timestamps, paired states, undo, click selection, and review-window reuse. Automated provider tests use a local mock server; live MiniMax M3 and the macOS review/export flow have also been exercised.
+
+## Repository reference
+
+<details>
+<summary>Source layout and earlier integrations</summary>
+
+- **`BORIS-master/`** — the current desktop integration: `ai_assistant.py`, `chat_segmentation.py`, the isolated inference runner, and `animal_*` modules for project setup, human labeling, and individual export.
+- **`boris/`** — an older BORIS snapshot with a setup generator. It is a separate copy of the same Python package; install one desktop snapshot, not both.
+- **`BORIS_ai_agent/`** — earlier web/VLM experiments and standalone segmentation tools: `main.py`, `vlm_server.py`, `V3.py`, `V4.py`, `combined_app.py`, `local_seg_web.py`, and others.
+- **`demo_project/`** — sample project and headless verification scripts.
+- **`m3.1/`, `minimax_ai_comparison/`** — earlier dashboard and model-comparison material.
+- **`docs/screenshots/`** — actual application captures used by this walkthrough.
+
+Additional entry points:
+
+```bash
+# Earlier agent web UI.
+(cd BORIS_ai_agent && python main.py)
+
+# Existing segmentation CLI, from an environment with BORIS installed.
+python -m boris.segmentation_cli --help
+
+# Existing segmentation tests.
 python BORIS-master/tests/run_segmentation_tests.py
 ```
 
-## Notes
+Shared credentials were removed from the current source. Previously committed credentials remain in Git history and need revocation by their owner. Use your own key for new work.
 
-- `.env` holds API keys and is git-ignored. Previously committed credentials
-  remain in Git history and must be revoked by their owner.
-- Media files, model weights, virtual environments and generated results are
-  excluded by `.gitignore` — re-create them locally with the commands above.
+</details>
+
+BORIS is developed upstream by [Olivier Friard and contributors](https://github.com/olivierfriard/BORIS). See the upstream [user guide](https://www.boris.unito.it/user_guide/) and the [AI workflow guide](BORIS-master/AI_CHAT.md) for more detail.

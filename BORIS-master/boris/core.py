@@ -2848,6 +2848,10 @@ class MainWindow(QMainWindow, Ui_MainWindow):
             self.recent_projects = self.recent_projects[:10]
             self.set_recent_projects_menu()
         menu_options.update_menu(self)
+        if hasattr(self, "dock_ai_assistant"):
+            panel = self.dock_ai_assistant.widget()
+            panel._restore_project_results()
+            panel.project_status.setText(f"Project: {self.pj.get(cfg.PROJECT_NAME, '')} — {self.projectFileName}")
 
     def open_project_activated(self):
         """
@@ -5861,7 +5865,7 @@ class MainWindow(QMainWindow, Ui_MainWindow):
         logger.debug("function: closeEvent")
 
         panel = self.dock_ai_assistant.widget()
-        if panel._workers:
+        if panel._workers or panel.segmentation_process or any(getattr(view,"export_process",None) for view in panel.review_windows):
             panel.status_label.setText("Wait for the current AI request before closing BORIS")
             self.dock_ai_assistant.show()
             event.ignore()
@@ -6331,9 +6335,10 @@ def main():
             )
             sys.exit()
 
-        if sys.platform.startswith("darwin"):
+        if sys.platform.startswith("darwin") and not options.no_first_launch_dialog:
+            window.show()
             QMessageBox.warning(
-                None,
+                window,
                 cfg.programName,
                 ("This version of BORIS for macOS is still EXPERIMENTAL and should be used at your own risk."),
                 QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Default,
