@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BORIS AI Agent — Project Introduction</title>
+<style>
+  :root {
+    --bg-0: #06070d;
+    --bg-1: #0c1226;
+    --bg-2: #131a3a;
+    --accent-1: #00e5ff;
+    --accent-2: #00ff95;
+    --accent-3: #ff3ea5;
+    --text-1: #e6ecff;
+    --text-2: #97a3c7;
+    --card: rgba(255, 255, 255, 0.04);
+    --border: rgba(255, 255, 255, 0.08);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body { height: 100%; }
+
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    color: var(--text-1);
+    background:
+      radial-gradient(1200px 600px at 10% -10%, rgba(0, 229, 255, 0.18), transparent 60%),
+      radial-gradient(900px 500px at 110% 10%, rgba(255, 62, 165, 0.15), transparent 60%),
+      radial-gradient(1000px 700px at 50% 120%, rgba(0, 255, 149, 0.12), transparent 60%),
+      linear-gradient(180deg, var(--bg-0), var(--bg-1) 40%, var(--bg-0));
+    min-height: 100vh;
+    overflow-x: hidden;
+    line-height: 1.6;
+  }
+
+  .container {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 48px 28px 80px;
+  }
+
+  /* ---------- Hero ---------- */
+  .hero {
+    text-align: center;
+    padding: 48px 0 24px;
+    position: relative;
+  }
+
+  .badge {
+    display: inline-block;
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--accent-1);
+    background: rgba(0, 229, 255, 0.08);
+    border: 1px solid rgba(0, 229, 255, 0.25);
+    margin-bottom: 18px;
+  }
+
+  h1 {
+    font-size: clamp(2.2rem, 5vw, 3.6rem);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    background: linear-gradient(90deg, #fff 0%, #b8c6ff 50%, #00e5ff 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .tagline {
+    margin-top: 14px;
+    font-size: clamp(1rem, 1.6vw, 1.2rem);
+    color: var(--text-2);
+    max-width: 720px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  /* ---------- Video stage ---------- */
+  .stage {
+    margin: 40px auto 56px;
+    max-width: 960px;
+    position: relative;
+  }
+
+  .video-wrap {
+    position: relative;
+    border-radius: 20px;
+    overflow: hidden;
+    background: #000;
+    aspect-ratio: 16 / 9;
+    box-shadow:
+      0 30px 80px -20px rgba(0, 229, 255, 0.35),
+      0 0 0 1px rgba(255, 255, 255, 0.06) inset;
+  }
+
+  .video-wrap::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, transparent 60%, rgba(0, 0, 0, 0.6));
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .video-wrap video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .corner {
+    position: absolute;
+    width: 28px;
+    height: 28px;
+    border: 2px solid var(--accent-1);
+    z-index: 3;
+  }
+  .corner.tl { top: 12px; left: 12px; border-right: none; border-bottom: none; }
+  .corner.tr { top: 12px; right: 12px; border-left: none; border-bottom: none; }
+  .corner.bl { bottom: 12px; left: 12px; border-right: none; border-top: none; }
+  .corner.br { bottom: 12px; right: 12px; border-left: none; border-top: none; }
+
+  .stage-label {
+    position: absolute;
+    top: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(8px);
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    color: var(--accent-1);
+    border: 1px solid rgba(0, 229, 255, 0.3);
+  }
+  .pulse-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent-3);
+    box-shadow: 0 0 0 0 rgba(255, 62, 165, 0.7);
+    animation: pulse 1.6s infinite;
+  }
+  @keyframes pulse {
+    0%   { box-shadow: 0 0 0 0 rgba(255, 62, 165, 0.7); }
+    70%  { box-shadow: 0 0 0 10px rgba(255, 62, 165, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(255, 62, 165, 0); }
+  }
+
+  /* ---------- Section heading ---------- */
+  .section-title {
+    text-align: center;
+    margin: 24px 0 28px;
+  }
+  .section-title h2 {
+    font-size: clamp(1.5rem, 2.6vw, 2rem);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .section-title p {
+    color: var(--text-2);
+    margin-top: 8px;
+  }
+
+  /* ---------- Feature grid ---------- */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 18px;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 22px;
+    transition: transform 0.25s ease, border-color 0.25s ease, background 0.25s ease;
+    position: relative;
+    overflow: hidden;
+  }
+  .card::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, transparent 60%, rgba(0, 229, 255, 0.2));
+    opacity: 0;
+    transition: opacity 0.3s;
+    pointer-events: none;
+  }
+  .card:hover {
+    transform: translateY(-4px);
+    border-color: rgba(0, 229, 255, 0.35);
+  }
+  .card:hover::after { opacity: 1; }
+
+  .icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(135deg, rgba(0, 229, 255, 0.15), rgba(0, 255, 149, 0.15));
+    color: var(--accent-1);
+    margin-bottom: 14px;
+    font-size: 20px;
+  }
+  .card h3 {
+    font-size: 1.05rem;
+    margin-bottom: 6px;
+  }
+  .card p {
+    color: var(--text-2);
+    font-size: 0.95rem;
+  }
+
+  /* ---------- Pipeline ---------- */
+  .pipeline {
+    margin-top: 64px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+  }
+  .step {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    padding: 12px 18px;
+    border-radius: 12px;
+    font-size: 0.95rem;
+  }
+  .step .num {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
+    color: #001018;
+    display: grid;
+    place-items: center;
+    font-weight: 700;
+    font-size: 0.85rem;
+  }
+  .arrow {
+    color: var(--text-2);
+    font-size: 1.2rem;
+  }
+
+  /* ---------- Stats strip ---------- */
+  .stats {
+    margin-top: 64px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 14px;
+  }
+  .stat {
+    text-align: center;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px;
+  }
+  .stat .v {
+    font-size: 1.8rem;
+    font-weight: 800;
+    background: linear-gradient(90deg, var(--accent-1), var(--accent-2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .stat .l {
+    color: var(--text-2);
+    font-size: 0.9rem;
+    margin-top: 4px;
+  }
+
+  /* ---------- CTA ---------- */
+  .cta {
+    margin-top: 64px;
+    text-align: center;
+    background: linear-gradient(135deg, rgba(0, 229, 255, 0.08), rgba(0, 255, 149, 0.08));
+    border: 1px solid rgba(0, 229, 255, 0.25);
+    border-radius: 20px;
+    padding: 36px 24px;
+  }
+  .cta h2 { font-size: 1.6rem; margin-bottom: 8px; }
+  .cta p { color: var(--text-2); margin-bottom: 18px; }
+  .btn {
+    display: inline-block;
+    padding: 12px 26px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--accent-1), var(--accent-2));
+    color: #001018;
+    font-weight: 700;
+    text-decoration: none;
+    transition: transform 0.2s, box-shadow 0.2s;
+    box-shadow: 0 10px 30px -10px rgba(0, 229, 255, 0.6);
+  }
+  .btn:hover { transform: translateY(-2px); }
+
+  footer {
+    text-align: center;
+    margin-top: 56px;
+    color: var(--text-2);
+    font-size: 0.85rem;
+  }
+
+  @media (max-width: 600px) {
+    .container { padding: 28px 16px 60px; }
+    .hero { padding: 24px 0 8px; }
+    .stage { margin: 24px auto 40px; }
+  }
+</style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- Hero -->
+    <header class="hero">
+      <span class="badge">YOLOE · Computer Vision · Behavior Coding</span>
+      <h1>BORIS AI Agent</h1>
+      <p class="tagline">
+        An AI-powered animal detection &amp; video segmentation platform that turns
+        raw wildlife footage into structured, behavior-ready data.
+      </p>
+    </header>
+
+    <!-- Video -->
+    <section class="stage" aria-label="Demo video">
+      <div class="video-wrap">
+        <span class="corner tl"></span>
+        <span class="corner tr"></span>
+        <span class="corner bl"></span>
+        <span class="corner br"></span>
+        <div class="stage-label"><span class="pulse-dot"></span> LIVE DEMO · ~1 MIN</div>
+        <video
+          src="segmented_video/segmented_panda.mp4"
+          autoplay
+          muted
+          loop
+          playsinline
+          preload="auto"
+          aria-label="Sample animal segmentation clip"
+        ></video>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <div class="section-title">
+      <h2>What it does</h2>
+      <p>From a video upload to pixel-accurate animal masks in seconds.</p>
+    </div>
+
+    <section class="grid">
+      <div class="card">
+        <div class="icon">🎥</div>
+        <h3>Video Upload</h3>
+        <p>Drag &amp; drop any wildlife clip — MP4, AVI, or MOV — straight into the browser.</p>
+      </div>
+      <div class="card">
+        <div class="icon">🦁</div>
+        <h3>Promptable Detection</h3>
+        <p>Type the animal name (e.g. <em>panda</em>, <em>lion</em>, <em>rabbit</em>) — no training needed.</p>
+      </div>
+      <div class="card">
+        <div class="icon">🧠</div>
+        <h3>YOLOE Segmentation</h3>
+        <p>State-of-the-art open-vocabulary instance segmentation on every frame.</p>
+      </div>
+      <div class="card">
+        <div class="icon">📊</div>
+        <h3>Behavior-Ready Output</h3>
+        <p>Results are saved as overlay videos ready for BORIS behavior coding.</p>
+      </div>
+      <div class="card">
+        <div class="icon">⚡</div>
+        <h3>Real-Time Progress</h3>
+        <p>Live progress bar, status updates, and an in-browser video player.</p>
+      </div>
+      <div class="card">
+        <div class="icon">🔌</div>
+        <h3>Local-First</h3>
+        <p>Runs on your machine via a simple Python HTTP server — your data stays local.</p>
+      </div>
+    </section>
+
+    <!-- Pipeline -->
+    <div class="section-title" style="margin-top:64px;">
+      <h2>How it works</h2>
+      <p>Four steps from raw footage to annotated video.</p>
+    </div>
+
+    <section class="pipeline" aria-label="Pipeline">
+      <div class="step"><span class="num">1</span> Upload</div>
+      <span class="arrow">→</span>
+      <div class="step"><span class="num">2</span> Name the animal</div>
+      <span class="arrow">→</span>
+      <div class="step"><span class="num">3</span> YOLOE runs</div>
+      <span class="arrow">→</span>
+      <div class="step"><span class="num">4</span> Get masked video</div>
+    </section>
+
+    <!-- Stats -->
+    <section class="stats" aria-label="Project highlights">
+      <div class="stat"><div class="v">YOLOE-26L</div><div class="l">Segmentation model</div></div>
+      <div class="stat"><div class="v">:8080</div><div class="l">Local web server</div></div>
+      <div class="stat"><div class="v">Any</div><div class="l">Animal prompt</div></div>
+      <div class="stat"><div class="v">3</div><div class="l">Input formats</div></div>
+    </section>
+
+    <!-- CTA -->
+    <section class="cta">
+      <h2>Ready to try it?</h2>
+      <p>Start the local server and open <code>http://localhost:8080</code> in your browser.</p>
+      <a class="btn" href="yoloe_web_platform.html">Open the Web Platform →</a>
+    </section>
+
+    <footer>
+      © 2026 BORIS AI Agent · Built with YOLOE &amp; Ultralytics
+    </footer>
+  </div>
+</body>
+</html>

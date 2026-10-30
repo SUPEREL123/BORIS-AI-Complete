@@ -1,0 +1,16 @@
+*.py[oc]
+__pycache__/
+.DS_Store
+boris/misc
+*.egg-info
+build
+dist
+.vscode
+tests/output
+boris_behav_obs.egg-info
+.venv
+uv.lock
+.zed
+.codex
+AGENTS.md
+.coverage

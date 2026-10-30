@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Northwind · Financial Dashboard</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg:        #070a12;
+    --bg-2:      #0b1020;
+    --card:      rgba(19, 26, 45, 0.72);
+    --card-solid:#131a2d;
+    --line:      rgba(255, 255, 255, 0.08);
+    --line-2:    rgba(255, 255, 255, 0.14);
+    --txt:       #e8eefb;
+    --txt-dim:   #8fa0bd;
+    --txt-faint: #5d6d8a;
+    --up:        #34d399;
+    --down:      #fb7185;
+    --accent:    #5b9dff;
+    --accent-2:  #a78bfa;
+    --amber:     #fbbf24;
+    --radius:    16px;
+    --shadow:    0 18px 40px rgba(0,0,0,.45);
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body { height: 100%; }
+
+  body {
+    margin: 0;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Inter, Roboto, sans-serif;
+    color: var(--txt);
+    background:
+      radial-gradient(1200px 700px at 12% -10%, #1b2a52 0%, transparent 60%),
+      radial-gradient(900px 600px at 95% 0%, #2a1f52 0%, transparent 55%),
+      linear-gradient(180deg, var(--bg-2), var(--bg) 45%);
+    background-attachment: fixed;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .shell {
+    max-width: 1360px;
+    margin: 0 auto;
+    padding: 28px 24px 64px;
+  }
+
+  /* ---------- Top bar ---------- */
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 22px;
+  }
+  .brand { display: flex; align-items: center; gap: 13px; }
+  .mark {
+    width: 42px; height: 42px;
+    border-radius: 12px;
+    background: linear-gradient(140deg, var(--accent), var(--accent-2));
+    box-shadow: 0 8px 22px rgba(91,157,255,.32);
+    display: grid; place-items: center;
+    font-weight: 700; font-size: 17px; color: #08101f;
+  }
+  .brand h1 { margin: 0; font-size: 1.06rem; font-weight: 650; letter-spacing: .01em; }
+  .brand p  { margin: 2px 0 0; font-size: .78rem; color: var(--txt-dim); }
+
+  .live {
+    display: inline-flex; align-items: center; gap: 7px;
+    font-size: .72rem; color: var(--txt-dim);
+    border: 1px solid var(--line); border-radius: 999px;
+    padding: 5px 11px; background: rgba(255,255,255,.03);
+  }
+  .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--up); box-shadow: 0 0 0 0 rgba(52,211,153,.55);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    70%  { box-shadow: 0 0 0 7px rgba(52,211,153,0); }
+    100% { box-shadow: 0 0 0 0 rgba(52,211,153,0); }
+  }
+
+  .segmented {
+    display: inline-flex; padding: 4px; gap: 3px;
+    background: rgba(255,255,255,.04);
+    border: 1px solid var(--line); border-radius: 12px;
+  }
+  .segmented button {
+    border: 0; background: transparent; color: var(--txt-dim);
+    font: inherit; font-size: .8rem; padding: 7px 13px;
+    border-radius: 9px; cursor: pointer; transition: .16s;
+  }
+  .segmented button:hover { color: var(--txt); }
+  .segmented button[aria-pressed="true"] {
+    background: linear-gradient(180deg, #22304f, #1a2440);
+    color: var(--txt); box-shadow: inset 0 0 0 1px var(--line-2);
+  }
+
+  /* ---------- Cards ---------- */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    backdrop-filter: blur(14px);
+  }
+
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(212px, 1fr));
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+  .kpi { padding: 16px 17px 13px; position: relative; overflow: hidden; }
+  .kpi::after {
+    content: ""; position: absolute; inset: 0 0 auto 0; height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.22), transparent);
+  }
+  .kpi .label {
+    font-size: .705rem; text-transform: uppercase; letter-spacing: .085em;
+    color: var(--txt-faint); font-weight: 600;
+  }
+  .kpi .value {
+    margin-top: 9px; font-size: 1.62rem; font-weight: 660;
+    letter-spacing: -.02em; font-variant-numeric: tabular-nums;
+  }
+  .kpi .foot {
+    margin-top: 8px; display: flex; align-items: center; gap: 8px;
+    font-size: .765rem; color: var(--txt-dim);
+  }
+  .chip {
+    display: inline-flex; align-items: center; gap: 3px;
+    font-weight: 600; font-variant-numeric: tabular-nums;
+    padding: 2px 7px; border-radius: 999px; font-size: .73rem;
+  }
+  .chip.up   { color: var(--up);   background: rgba(52,211,153,.12); }
+  .chip.down { color: var(--down); background: rgba(251,113,133,.12); }
+  .kpi canvas { position: absolute; right: 12px; bottom: 12px; width: 88px; height: 34px; opacity: .95; }
+
+  /* ---------- Layout ---------- */
+  .row {
+    display: grid;
+    grid-template-columns: 1.72fr 1fr;
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+  @media (max-width: 960px) { .row { grid-template-columns: 1fr; } }
+
+  .card-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 16px 18px 12px;
+  }
+  .card-head h2 { margin: 0; font-size: .93rem; font-weight: 620; }
+  .card-head .sub { margin: 3px 0 0; font-size: .75rem; color: var(--txt-faint); }
+  .legend { display: flex; gap: 14px; font-size: .74rem; color: var(--txt-dim); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { width: 9px; height: 9px; border-radius: 3px; }
+
+  .chart-wrap { position: relative; padding: 0 8px 10px; }
+  canvas { display: block; width: 100%; }
+
+  #mainChart { height: 292px; }
+  #donutChart { height: 208px; }
+
+  .tip {
+    position: absolute; pointer-events: none; opacity: 0;
+    transform: translate(-50%, -112%); transition: opacity .12s;
+    background: rgba(10,15,28,.96);
+    border: 1px solid var(--line-2); border-radius: 10px;
+    padding: 9px 11px; font-size: .74rem; white-space: nowrap;
+    box-shadow: 0 12px 28px rgba(0,0,0,.5); z-index: 5;
+  }
+  .tip b { display: block; font-size: .68rem; color: var(--txt-faint); text-transform: uppercase; letter-spacing: .07em; margin-bottom: 5px; }
+  .tip .r { display: flex; justify-content: space-between; gap: 16px; font-variant-numeric: tabular-nums; }
+  .tip .r + .r { margin-top: 3px; }
+
+  .legend-list { padding: 0 18px 16px; display: grid; gap: 9px; }
+  .legend-row { display: grid; grid-template-columns: 9px 1fr auto auto; gap: 10px; align-items: center; font-size: .78rem; }
+  .legend-row .nm { color: var(--txt-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .legend-row .vl { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .legend-row .pc { color: var(--txt-faint); font-variant-numeric: tabular-nums; width: 46px; text-align: right; }
+  .bar-track { grid-column: 2 / -1; height: 4px; border-radius: 3px; background: rgba(255,255,255,.07); overflow: hidden; margin-top: -4px; }
+  .bar-fill { height: 100%; border-radius: 3px; }
+
+  /* ---------- Table ---------- */
+  .toolbar {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    padding: 0 18px 14px;
+  }
+  .search {
+    display: flex; align-items: center; gap: 8px;
+    background: rgba(255,255,255,.045);
+    border: 1px solid var(--line); border-radius: 10px;
+    padding: 8px 12px; min-width: 230px; flex: 1 1 230px;
+    transition: border-color .16s;
+  }
+  .search:focus-within { border-color: rgba(91,157,255,.55); }
+  .search input {
+    flex: 1; background: none; border: 0; outline: 0;
+    color: var(--txt); font: inherit; font-size: .82rem;
+  }
+  .search input::placeholder { color: var(--txt-faint); }
+  .search svg { flex: none; opacity: .55; }
+
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; }
+  .filters button {
+    border: 1px solid var(--line); background: rgba(255,255,255,.035);
+    color: var(--txt-dim); font: inherit; font-size: .755rem;
+    padding: 7px 12px; border-radius: 999px; cursor: pointer; transition: .16s;
+  }
+  .filters button:hover { color: var(--txt); border-color: var(--line-2); }
+  .filters button[aria-pressed="true"] {
+    background: rgba(91,157,255,.16); color: #bcd5ff; border-color: rgba(91,157,255,.4);
+  }
+
+  .btn {
+    border: 1px solid var(--line); background: rgba(255,255,255,.04);
+    color: var(--txt-dim); font: inherit; font-size: .78rem;
+    padding: 8px 14px; border-radius: 10px; cursor: pointer; transition: .16s;
+    display: inline-flex; align-items: center; gap: 7px;
+  }
+  .btn:hover { color: var(--txt); border-color: var(--line-2); background: rgba(255,255,255,.07); }
+
+  .table-scroll { overflow-x: auto; padding: 0 6px; }
+
+  table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .82rem; }
+
+  thead th {
+    position: sticky; top: 0; z-index: 2;
+    background: linear-gradient(180deg, #16203a, #131a2d);
+    text-align: left; font-weight: 600; font-size: .705rem;
+    text-transform: uppercase; letter-spacing: .075em; color: var(--txt-faint);
+    padding: 11px 14px; white-space: nowrap;
+    border-bottom: 1px solid var(--line-2);
+    cursor: pointer; user-select: none; transition: color .14s;
+  }
+  thead th:hover { color: var(--txt); }
+  thead th .sort { display: inline-block; width: 11px; color: var(--accent); opacity: 0; margin-left: 5px; }
+  thead th[aria-sort] .sort { opacity: 1; }
+  thead th.num { text-align: right; }
+
+  tbody td {
+    padding: 11px 14px;
+    border-bottom: 1px solid rgba(255,255,255,.045);
+    color: var(--txt-dim); white-space: nowrap;
+  }
+  tbody tr { transition: background .13s; }
+  tbody tr:nth-child(even) { background: rgba(255,255,255,.018); }
+  tbody tr:hover { background: rgba(91,157,255,.075); }
+  tbody tr:hover td { color: var(--txt); }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.amt { color: var(--txt); font-weight: 600; font-variant-numeric: tabular-nums; }
+  td.amt.neg { color: var(--down); }
+
+  .vendor { display: flex; align-items: center; gap: 10px; }
+  .vendor .av {
+    width: 27px; height: 27px; flex: none; border-radius: 8px;
+    display: grid; place-items: center; font-size: .655rem; font-weight: 700; color: #0a1020;
+  }
+  .vendor .nm { color: var(--txt); font-weight: 560; }
+  .vendor .sub { font-size: .7rem; color: var(--txt-faint); }
+
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: .715rem; font-weight: 600;
+    padding: 3px 9px 3px 7px; border-radius: 999px;
+  }
+  .pill::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+  .pill.cleared  { color: #7ee2b8; background: rgba(52,211,153,.11); }
+  .pill.pending  { color: #ffd98a; background: rgba(251,191,36,.12); }
+  .pill.overdue  { color: #ff9aa6; background: rgba(251,113,133,.13); }
+  .pill.scheduled{ color: #a8c4ff; background: rgba(91,157,255,.13); }
+
+  .cat {
+    display: inline-block; font-size: .73rem; padding: 3px 9px;
+    border-radius: 7px; background: rgba(255,255,255,.05);
+    border: 1px solid var(--line); color: var(--txt-dim);
+  }
+
+  .spark { display: block; }
+
+  tfoot td {
+    position: sticky; bottom: 0;
+    background: linear-gradient(180deg, #16203a, #131a2d);
+    border-top: 1px solid var(--line-2);
+    padding: 12px 14px; font-weight: 650; color: var(--txt);
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  tfoot td.num { text-align: right; }
+
+  .table-foot {
+    display: flex; flex-wrap: wrap; gap: 12px;
+    align-items: center; justify-content: space-between;
+    padding: 13px 18px 16px; font-size: .78rem; color: var(--txt-faint);
+  }
+  .pager { display: flex; align-items: center; gap: 6px; }
+  .pager button {
+    width: 30px; height: 30px; border-radius: 9px;
+    border: 1px solid var(--line); background: rgba(255,255,255,.035);
+    color: var(--txt-dim); cursor: pointer; font: inherit; font-size: .8rem;
+  }
+  .pager button:disabled { opacity: .35; cursor: default; }
+  .pager button:not(:disabled):hover { color: var(--txt); border-color: var(--line-2); }
+  .pager .pages { display: flex; gap: 4px; }
+
+  .empty { padding: 46px 18px; text-align: center; color: var(--txt-faint); font-size: .84rem; }
+
+  footer.note {
+    margin-top: 22px; text-align: center;
+    font-size: .72rem; color: var(--txt-faint);
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="mark">N</div>
+      <div>
+        <h1>Northwind Systems — Finance</h1>
+        <p>Consolidated results · USD · fiscal year to date</p>
+      </div>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+      <span class="live"><span class="dot"></span> Synced 2 min ago</span>
+      <div class="segmented" id="range">
+        <button data-months="6" aria-pressed="false">6M</button>
+        <button data-months="12" aria-pressed="true">12M</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="kpis" id="kpis"></section>
+
+  <section class="row">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2>Revenue vs. Operating Expense</h2>
+          <p class="sub" id="chartSub">Monthly, net of refunds</p>
+        </div>
+        <div class="legend">
+          <span><i class="swatch" style="background:#5b9dff"></i>Revenue</span>
+          <span><i class="swatch" style="background:#a78bfa"></i>Expense</span>
+          <span><i class="swatch" style="background:#34d399"></i>Net</span>
+        </div>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="mainChart"></canvas>
+        <div class="tip" id="tip"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2>Expense Mix</h2>
+          <p class="sub">By category, trailing 12 months</p>
+        </div>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="donutChart"></canvas>
+      </div>
+      <div class="legend-list" id="donutLegend"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h2>Transaction Ledger</h2>
+        <p class="sub" id="ledgerSub">—</p>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <div class="search">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+          <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+        </svg>
+        <input id="q" type="search" placeholder="Search vendor, category, reference…" autocomplete="off" />
+      </div>
+
+      <div class="filters" id="statusFilters">
+        <button data-status="all" aria-pressed="true">All</button>
+        <button data-status="Cleared" aria-pressed="false">Cleared</button>
+        <button data-status="Pending" aria-pressed="false">Pending</button>
+        <button data-status="Scheduled" aria-pressed="false">Scheduled</button>
+        <button data-status="Overdue" aria-pressed="false">Overdue</button>
+      </div>
+
+      <button class="btn" id="exportBtn">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/>
+        </svg>
+        Export CSV
+      </button>
+    </div>
+
+    <div class="table-scroll">
+      <table id="ledger">
+        <thead>
+          <tr>
+            <th data-k="date">Date<span class="sort">▲</span></th>
+            <th data-k="vendor">Vendor<span class="sort">▲</span></th>
+            <th data-k="category">Category<span class="sort">▲</span></th>
+            <th data-k="ref">Reference<span class="sort">▲</span></th>
+            <th data-k="trend">6-mo trend<span class="sort">▲</span></th>
+            <th data-k="status">Status<span class="sort">▲</span></th>
+            <th data-k="amount" class="num">Amount<span class="sort">▲</span></th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+        <tfoot id="tfoot"></tfoot>
+      </table>
+      <div class="empty" id="empty" hidden>No transactions match the current filters.</div>
+    </div>
+
+    <div class="table-foot">
+      <span id="footInfo">—</span>
+      <div class="pager">
+        <button id="prev" aria-label="Previous page">‹</button>
+        <div class="pages" id="pages"></div>
+        <button id="next" aria-label="Next page">›</button>
+      </div>
+    </div>
+  </section>
+
+  <footer class="note">Demonstration interface · synthetic figures · not a statement of record</footer>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  /* ============================ helpers ============================ */
+  const $  = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+  const money = (n, sign = false) => {
+    const s = Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return (n < 0 ? "−" : sign ? "+" : "") + "$" + s;
+  };
+  const compact = n => {
+    const a = Math.abs(n);
+    if (a >= 1e6) return (n / 1e6).toFixed(a >= 1e7 ? 0 : 1) + "M";
+    if (a >= 1e3) return (n / 1e3).toFixed(a >= 1e4 ? 0 : 1) + "K";
+    return n.toFixed(0);
+  };
+  const pct = n => (n >= 0 ? "+" : "−") + Math.abs(n * 100).toFixed(1) + "%";
+
+  /* deterministic pseudo-random so every load looks identical */
+  let seed = 20260423;
+  const rand = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+
+  /* ============================ data ============================== */
+  const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+
+  const monthly = MONTHS.map((m, i) => {
+    const seasonal = 1 + 0.16 * Math.sin((i / 12) * Math.PI * 2);
+    const revenue  = Math.round((236_000 + i * 11_400 + rand() * 46_000) * seasonal);
+    const expense  = Math.round((158_000 + i *  6_100 + rand() * 21_000) * (1 + 0.09 * Math.cos(i / 3.4)));
+    return { m, revenue, expense, net: revenue - expense };
+  });
+
+  const CATEGORIES = [
+    { name: "Cloud Infrastructure", color: "#5b9dff", weight: .315 },
+    { name: "Payroll & Benefits",    color: "#a78bfa", weight: .262 },
+    { name: "Sales & Marketing",    color: "#34d399", weight: .158 },
+    { name: "Software & Licences",  color: "#fbbf24", weight: .112 },
+    { name: "Facilities",           color: "#fb7185", weight: .093 },
+    { name: "Travel & Events",      color: "#22d3ee", weight: .060 }
+  ];
+
+  const totalExpense = monthly.reduce((s, x) => s + x.expense, 0);
+  const mix = CATEGORIES.map(c => ({ ...c, value: Math.round(totalExpense * c.weight) }));
+
+  const VENDORS = [
+    ["Aurora Cloud Services",   "Cloud Infrastructure", "#5b9dff", "Cloud"],
+    ["Trellis Data Systems",    "Cloud Infrastructure", "#5b9dff", "Data"],
+    ["Halden & Rowe LLP",       "Facilities",           "#fb7185", "Real estate"],
+    ["Meridian Partners",       "Sales & Marketing",    "#34d399", "Advisory"],
+    ["Lumen Interactive",       "Sales & Marketing",    "#34d399", "Media"],
+    ["Northgate Software",      "Software & Licences",  "#fbbf24", "Vendor"],
+    ["Kestrel Analytics",       "Software & Licences",  "#fbbf24", "Vendor"],
+    ["Brightline Staffing",     "Payroll & Benefits",   "#a78bfa", "Contractor"],
+    ["Orchard Benefits Group",  "Payroll & Benefits",   "#a78bfa", "Benefits"],
+    ["Cobalt Freight",          "Facilities",           "#fb7185", "Logistics"],
+    ["Skyward Air Charter",     "Travel & Events",      "#22d3ee", "Travel"],
+    ["Juniper Events",          "Travel & Events",      "#22d3ee", "Events"],
+    ["Sable Insurance Grp",     "Facilities",           "#fb7185", "Insurance"]
+  ];
+  const STATUSES = ["Cleared", "Pending", "Scheduled", "Overdue"];
+
+  const ledger = Array.from({ length: 96 }, (_, i) => {
+    const [vendor, category, color, sub] = VENDORS[Math.floor(rand() * VENDORS.length)];
+    const day = 1 + Math.floor(rand() * 27);
+    const monthIdx = Math.floor(rand() * 12);
+    const outflow = rand() < 0.68;
+    const amount = outflow
+      ? -(12_000 + rand() * 228_000)
+      : (38_000 + rand() * 342_000);
+    const status = STATUSES[Math.floor(rand() * STATUSES.length)];
+    const trend = Array.from({ length: 6 }, () => 0.35 + rand() * 0.65);
+    return {
+      id: i,
+      date: new Date(2025, monthIdx, day),
+      vendor, category, color, sub,
+      ref: "INV-" + String(10_400 + Math.floor(rand() * 8_900)),
+      amount, status, trend,
+      amountAbs: Math.abs(amount)
+    };
+  }).sort((a, b) => b.date - a.date);
+
+  /* ============================ KPIs =============================== */
+  const sum = (rows, f) => rows.reduce((s, r) => s + f(r), 0);
+
+  function kpis(nMonths) {
+    // Trailing window: the most recent nMonths, compared with the nMonths before it.
+    const cur = monthly.slice(-nMonths);
+    const prev = monthly.slice(Math.max(0, monthly.length - nMonths * 2), monthly.length - nMonths);
+    const g = (f) => {
+      const c = sum(cur, f), p = sum(prev, f);
+      return p === 0 ? 0 : (c - p) / p;
+    };
+    const arOutstanding = sum(ledger.filter(r => r.amount > 0 && r.status !== "Cleared"), r => r.amount);
+    const runway = 14.2;
+    return [
+      { label: "Total Revenue",   value: money(sum(cur, d => d.revenue)),  delta: g(d => d.revenue),  spark: cur.map(d => d.revenue) },
+      { label: "Operating Expense",value: money(sum(cur, d => d.expense)), delta: g(d => d.expense),  spark: cur.map(d => d.expense), invert: true },
+      { label: "Net Profit",      value: money(sum(cur, d => d.net)),     delta: g(d => d.net),     spark: cur.map(d => d.net) },
+      { label: "Gross Margin",    value: (sum(cur, d => d.net) / sum(cur, d => d.revenue) * 100).toFixed(1) + "%",
+        delta: g(d => d.net) * .6, spark: cur.map(d => d.net / d.revenue * 100) },
+      { label: "AR Outstanding",  value: money(arOutstanding),          delta: .041,             spark: cur.map(d => d.revenue * .82) },
+      { label: "Runway",          value: runway.toFixed(1) + " mo",     delta: -.028,            spark: cur.map(d => d.net / 14_000) }
+    ];
+  }
+
+  function renderKpis(nMonths) {
+    $("#kpis").innerHTML = kpis(nMonths).map(k => {
+      const good = k.invert ? k.delta <= 0 : k.delta >= 0;
+      return `<article class="card kpi">
+        <div class="label">${k.label}</div>
+        <div class="value">${k.value}</div>
+        <div class="foot">
+          <span class="chip ${good ? "up" : "down"}">${good ? "▲" : "▼"} ${pct(k.delta).replace("+","").replace("−","")}</span>
+          <span>vs. prior period</span>
+        </div>
+        <canvas data-spark='${JSON.stringify(k.spark)}'></canvas>
+      </article>`;
+    }).join("");
+    $$("#kpis canvas").forEach(drawSpark);
+  }
+
+  /* ============================ charts ============================= */
+  function prep(cv) {
+    const dpr = window.devicePixelRatio || 1;
+    const w = cv.clientWidth, h = cv.clientHeight;
+    cv.width = Math.round(w * dpr);
+    cv.height = Math.round(h * dpr);
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function niceMax(v) {
+    if (v <= 0) return 10;
+    const mag = Math.pow(10, Math.floor(Math.log10(v)));
+    const n = v / mag;
+    return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * mag;
+  }
+
+  function drawSpark(cv) {
+    const data = JSON.parse(cv.dataset.spark);
+    const { ctx, w, h } = prep(cv);
+    const min = Math.min(...data), max = Math.max(...data);
+    const span = (max - min) || 1;
+    const X = i => (i / (data.length - 1)) * (w - 2) + 1;
+    const Y = v => h - 3 - ((v - min) / span) * (h - 6);
+    const rising = data[data.length - 1] >= data[0];
+
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, rising ? "rgba(52,211,153,.32)" : "rgba(251,113,133,.32)");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+
+    ctx.beginPath();
+    data.forEach((v, i) => i ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v)));
+    ctx.lineTo(X(data.length - 1), h);
+    ctx.lineTo(X(0), h);
+    ctx.closePath();
+    ctx.fillStyle = g;
+    ctx.fill();
+
+    ctx.beginPath();
+    data.forEach((v, i) => i ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v)));
+    ctx.strokeStyle = rising ? "#34d399" : "#fb7185";
+    ctx.lineWidth = 1.6;
+    ctx.lineJoin = "round";
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(X(data.length - 1), Y(data[data.length - 1]), 2.4, 0, Math.PI * 2);
+    ctx.fillStyle = rising ? "#34d399" : "#fb7185";
+    ctx.fill();
+  }
+
+  function drawMain(nMonths) {
+    const data = monthly.slice(-nMonths);
+    const cv = $("#mainChart");
+    const { ctx, w, h } = prep(cv);
+    const P = { l: 56, r: 14, t: 14, b: 28 };
+    const pw = w - P.l - P.r, ph = h - P.t - P.b;
+    const max = niceMax(Math.max(...data.map(d => Math.max(d.revenue, d.expense))));
+    const X = i => P.l + (pw / data.length) * (i + .5);
+    const Y = v => P.t + ph - (v / max) * ph;
+
+    ctx.clearRect(0, 0, w, h);
+    ctx.font = "11px ui-sans-serif, system-ui, sans-serif";
+
+    // grid + y axis
+    ctx.strokeStyle = "rgba(255,255,255,.06)";
+    ctx.fillStyle = "#5d6d8a";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (let i = 0; i <= 4; i++) {
+      const v = (max / 4) * i, y = Y(v);
+      ctx.beginPath(); ctx.moveTo(P.l, y); ctx.lineTo(w - P.r, y); ctx.stroke();
+      ctx.fillText("$" + compact(v), P.l - 10, y);
+    }
+
+    // zero line for net
+    ctx.strokeStyle = "rgba(255,255,255,.14)";
+    ctx.beginPath(); ctx.moveTo(P.l, P.t + ph); ctx.lineTo(w - P.r, P.t + ph); ctx.stroke();
+
+    // bars
+    const slot = pw / data.length;
+    const bw = Math.min(26, slot * 0.34);
+    data.forEach((d, i) => {
+      const x = X(i);
+      const gr = ctx.createLinearGradient(0, Y(d.revenue), 0, P.t + ph);
+      gr.addColorStop(0, "#6fb0ff"); gr.addColorStop(1, "rgba(91,157,255,.22)");
+      ctx.fillStyle = gr;
+      roundRect(ctx, x - bw, Y(d.revenue), bw, P.t + ph - Y(d.revenue), 4); ctx.fill();
+
+      const g2 = ctx.createLinearGradient(0, Y(d.expense), 0, P.t + ph);
+      g2.addColorStop(0, "#b79dff"); g2.addColorStop(1, "rgba(167,139,250,.18)");
+      ctx.fillStyle = g2;
+      roundRect(ctx, x + 3, Y(d.expense), bw, P.t + ph - Y(d.expense), 4); ctx.fill();
+    });
+
+    // net line
+    const pts = data.map((d, i) => [X(i), Y(d.net)]);
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.strokeStyle = "#34d399"; ctx.lineWidth = 2.2;
+    ctx.lineJoin = "round"; ctx.lineCap = "round";
+    ctx.stroke();
+    pts.forEach(([x, y]) => {
+      ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = "#0b1020"; ctx.fill();
+      ctx.strokeStyle = "#34d399"; ctx.lineWidth = 2; ctx.stroke();
+    });
+
+    // x labels
+    ctx.fillStyle = "#5d6d8a"; ctx.textAlign = "center"; ctx.textBaseline = "top";
+    data.forEach((d, i) => ctx.fillText(d.m, X(i), P.t + ph + 9));
+
+    cv._geom = { P, pw, ph, data, X, Y, w };
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    r = Math.min(r, w / 2, Math.abs(h));
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  function drawDonut() {
+    const cv = $("#donutChart");
+    const { ctx, w, h } = prep(cv);
+    const cx = w / 2, cy = h / 2, r = Math.min(w, h) / 2 - 6, ir = r * 0.62;
+    const total = mix.reduce((s, c) => s + c.value, 0);
+
+    ctx.clearRect(0, 0, w, h);
+    let a0 = -Math.PI / 2;
+    mix.forEach(c => {
+      const a1 = a0 + (c.value / total) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, a0 + .012, a1 - .012);
+      ctx.arc(cx, cy, ir, a1 - .012, a0 + .012, true);
+      ctx.closePath();
+      ctx.fillStyle = c.color;
+      ctx.fill();
+      ctx.strokeStyle = "#0e1426"; ctx.lineWidth = 2; ctx.stroke();
+      a0 = a1;
+    });
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#5d6d8a";
+    ctx.font = "600 10px ui-sans-serif, system-ui, sans-serif";
+    ctx.fillText("TOTAL OPEX", cx, cy - 9);
+    ctx.fillStyle = "#e8eefb";
+    ctx.font = "650 21px ui-sans-serif, system-ui, sans-serif";
+    ctx.fillText(compact(totalExpense), cx, cy + 13);
+
+    $("#donutLegend").innerHTML = mix.map(c => `
+      <div class="legend-row">
+        <i class="swatch" style="background:${c.color}"></i>
+        <span class="nm">${c.name}</span>
+        <span class="vl">$${compact(c.value)}</span>
+        <span class="pc">${(c.value / total * 100).toFixed(1)}%</span>
+      </div>`).join("");
+  }
+
+  /* hover tooltip on the main chart */
+  function bindTip() {
+    const cv = $("#mainChart"), tip = $("#tip");
+    cv.addEventListener("mousemove", e => {
+      const g = cv._geom;
+      if (!g) return;
+      const r = cv.getBoundingClientRect();
+      const mx = e.clientX - r.left;
+      let idx = 0, best = Infinity;
+      g.data.forEach((_, i) => {
+        const d = Math.abs(g.X(i) - mx);
+        if (d < best) { best = d; idx = i; }
+      });
+      const d = g.data[idx];
+      tip.innerHTML = `<b>${d.m} 2025</b>
+        <div class="r"><span style="color:#6fb0ff">Revenue</span><span>${money(d.revenue)}</span></div>
+        <div class="r"><span style="color:#b79dff">Expense</span><span>${money(d.expense)}</span></div>
+        <div class="r"><span style="color:#34d399">Net</span><span>${money(d.net)}</span></div>`;
+      const sx = g.X(idx) / g.w * cv.clientWidth;
+      const sy = g.Y(Math.max(d.revenue, d.expense)) / g.h * cv.clientHeight;
+      tip.style.left = sx + "px";
+      tip.style.top  = sy + "px";
+      tip.style.opacity = 1;
+    });
+    cv.addEventListener("mouseleave", () => { tip.style.opacity = 0; });
+  }
+
+  /* ============================ table ============================== */
+  const state = { q: "", status: "all", sort: "date", dir: "desc", page: 0, per: 10 };
+
+  const initials = s => s.split(" ").slice(0, 2).map(w => w[0]).join("").toUpperCase();
+
+  function sparkSVG(data, color) {
+    const w = 78, h = 22;
+    const min = Math.min(...data), max = Math.max(...data), span = (max - min) || 1;
+    const X = i => (i / (data.length - 1)) * (w - 2) + 1;
+    const Y = v => h - 3 - ((v - min) / span) * (h - 6);
+    const pts = data.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
+    return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+      <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.5"
+                stroke-linejoin="round" stroke-linecap="round" opacity=".85"/>
+    </svg>`;
+  }
+
+  function rows() {
+    const q = state.q.trim().toLowerCase();
+    let out = ledger.filter(r => {
+      if (state.status !== "all" && r.status !== state.status) return false;
+      if (!q) return true;
+      return (r.vendor + " " + r.category + " " + r.ref + " " + r.status).toLowerCase().includes(q);
+    });
+    const k = state.sort, mul = state.dir === "asc" ? 1 : -1;
+    out = out.sort((a, b) => {
+      let va = a[k], vb = b[k];
+      if (k === "date") { va = +a.date; vb = +b.date; }
+      if (k === "trend") { va = a.trend.at(-1); vb = b.trend.at(-1); }
+      if (k === "amount") { va = a.amount; vb = b.amount; }
+      if (typeof va === "string") return mul * va.localeCompare(vb);
+      return mul * (va - vb);
+    });
+    return out;
+  }
+
+  function renderTable() {
+    const data = rows();
+    const pages = Math.max(1, Math.ceil(data.length / state.per));
+    state.page = Math.min(state.page, pages - 1);
+    const start = state.page * state.per;
+    const slice = data.slice(start, start + state.per);
+
+    $("#empty").hidden = data.length > 0;
+    $("#tfoot").hidden = data.length === 0;
+
+    $("#tbody").innerHTML = slice.map(r => `
+      <tr>
+        <td>${r.date.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</td>
+        <td>
+          <div class="vendor">
+            <span class="av" style="background:${r.color}">${initials(r.vendor)}</span>
+            <span>
+              <span class="nm">${r.vendor}</span><br>
+              <span class="sub">${r.sub}</span>
+            </span>
+          </div>
+        </td>
+        <td><span class="cat">${r.category}</span></td>
+        <td style="font-variant-numeric:tabular-nums">${r.ref}</td>
+        <td>${sparkSVG(r.trend, r.color)}</td>
+        <td><span class="pill ${r.status.toLowerCase()}">${r.status}</span></td>
+        <td class="num amt ${r.amount < 0 ? "neg" : ""}">${money(r.amount, r.amount > 0)}</td>
+      </tr>`).join("");
+
+    const shown = slice.reduce((s, r) => s + r.amount, 0);
+    const net = data.reduce((s, r) => s + r.amount, 0);
+    const inflow = data.filter(r => r.amount > 0).reduce((s, r) => s + r.amount, 0);
+    const outflow = data.filter(r => r.amount < 0).reduce((s, r) => s + r.amount, 0);
+
+    $("#tfoot").innerHTML = `
+      <tr>
+        <td colspan="5">Page subtotal · net</td>
+        <td class="num">${money(shown, shown > 0)}</td>
+      </tr>
+      <tr>
+        <td colspan="5" style="font-weight:500;color:var(--txt-dim)">
+          Full result set · inflow ${money(inflow)} · outflow ${money(outflow)}
+        </td>
+        <td class="num" style="color:${net >= 0 ? "var(--up)" : "var(--down)"}">${money(net, net > 0)}</td>
+      </tr>`;
+
+    $("#ledgerSub").textContent =
+      `${data.length} of ${ledger.length} transactions · ${start + 1}–${Math.min(start + state.per, data.length)} shown`;
+    $("#footInfo").textContent =
+      data.length ? `Showing ${start + 1}–${Math.min(start + state.per, data.length)} of ${data.length}` : "No results";
+
+    $("#pages").innerHTML = Array.from({ length: pages }, (_, i) =>
+      `<button data-p="${i}" style="${i === state.page
+        ? "background:rgba(91,157,255,.18);color:#bcd5ff;border-color:rgba(91,157,255,.4)" : ""}">${i + 1}</button>`
+    ).join("");
+    $("#prev").disabled = state.page === 0;
+    $("#next").disabled = state.page >= pages - 1;
+
+    $$("#ledger thead th").forEach(th => {
+      if (th.dataset.k === state.sort) {
+        th.setAttribute("aria-sort", state.dir === "asc" ? "ascending" : "descending");
+        $(".sort", th).textContent = state.dir === "asc" ? "▲" : "▼";
+      } else {
+        th.removeAttribute("aria-sort");
+      }
+    });
+  }
+
+  /* ============================ events ============================= */
+  function exportCSV() {
+    const data = rows();
+    const head = ["Date", "Vendor", "Category", "Reference", "Status", "Amount"];
+    const body = data.map(r => [
+      r.date.toISOString().slice(0, 10),
+      r.vendor, r.category, r.ref, r.status, r.amount.toFixed(2)
+    ].join(","));
+    const csv = [head.join(","), ...body].join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    const a = Object.assign(document.createElement("a"), { href: url, download: "northwind-ledger.csv" });
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  let months = 12;
+  function renderAll() {
+    renderKpis(months);
+    drawMain(months);
+    drawDonut();
+    renderTable();
+  }
+
+  $$("#range button").forEach(b => b.addEventListener("click", () => {
+    $$("#range button").forEach(x => x.setAttribute("aria-pressed", "false"));
+    b.setAttribute("aria-pressed", "true");
+    months = Number(b.dataset.months);
+    renderAll();
+  }));
+
+  $$("#ledger thead th").forEach(th => th.addEventListener("click", () => {
+    const k = th.dataset.k;
+    state.dir = state.sort === k && state.dir === "desc" ? "asc" : "desc";
+    state.sort = k;
+    state.page = 0;
+    renderTable();
+  }));
+
+  $$("#statusFilters button").forEach(b => b.addEventListener("click", () => {
+    $$("#statusFilters button").forEach(x => x.setAttribute("aria-pressed", "false"));
+    b.setAttribute("aria-pressed", "true");
+    state.status = b.dataset.status;
+    state.page = 0;
+    renderTable();
+  }));
+
+  $("#q").addEventListener("input", e => { state.q = e.target.value; state.page = 0; renderTable(); });
+  $("#pages").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    state.page = Number(b.dataset.p); renderTable();
+  });
+  $("#prev").addEventListener("click", () => { state.page--; renderTable(); });
+  $("#next").addEventListener("click", () => { state.page++; renderTable(); });
+  $("#exportBtn").addEventListener("click", exportCSV);
+
+  let raf;
+  window.addEventListener("resize", () => {
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => {
+      renderKpis(months);
+      drawMain(months);
+      drawDonut();
+    });
+  });
+
+  renderAll();
+  bindTip();
+})();
+</script>
+</body>
+</html>

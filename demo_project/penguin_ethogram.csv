@@ -1,0 +1,9 @@
+observation,subject,behavior,modifier,type,start_s,stop_s,duration_s
+2026-10-02_tankA_demo,P01,forage,,STATE,0.0,15.0,15.0
+2026-10-02_tankA_demo,P01,rest,,STATE,15.0,30.0,15.0
+2026-10-02_tankA_demo,P02,rest,,STATE,18.0,28.0,10.0
+2026-10-02_tankA_demo,P01,forage,,STATE,30.0,45.0,15.0
+2026-10-02_tankA_demo,P01,vocalize,,POINT,47.2,47.2,0.0
+2026-10-02_tankA_demo,P01,vocalize,,POINT,50.5,50.5,0.0
+2026-10-02_tankA_demo,P01,vocalize,,POINT,53.8,53.8,0.0
+2026-10-02_tankA_demo,P01,rest,,STATE,55.0,60.0,5.0

@@ -1,0 +1,121 @@
+{
+  "time_format": "hh:mm:ss",
+  "project_date": "2026-10-09",
+  "project_name": "first_demo",
+  "project_description": "Simple demo project for first_demo.txt",
+  "project_format_version": "7.0",
+  "subjects_conf": {
+    "0": {
+      "key": "1",
+      "name": "Coco",
+      "description": "Bottlenose dolphin, adult female"
+    },
+    "1": {
+      "key": "2",
+      "name": "Maui",
+      "description": "Bottlenose dolphin, adult male"
+    }
+  },
+  "behaviors_conf": {
+    "0": {
+      "key": "f",
+      "code": "forage",
+      "type": "State event",
+      "description": "Looking for food",
+      "color": "#32CD32",
+      "category": "",
+      "modifiers": "",
+      "excluded": false
+    },
+    "1": {
+      "key": "s",
+      "code": "swim",
+      "type": "State event",
+      "description": "Active swimming",
+      "color": "#1E90FF",
+      "category": "",
+      "modifiers": "",
+      "excluded": false
+    },
+    "2": {
+      "key": "r",
+      "code": "rest",
+      "type": "State event",
+      "description": "Resting at surface",
+      "color": "#FFA500",
+      "category": "",
+      "modifiers": "",
+      "excluded": false
+    }
+  },
+  "observations": {
+    "dolphin": {
+      "type": "MEDIA",
+      "description": "Pool session, 10 seconds, no media file",
+      "file": {},
+      "media_info": {
+        "length": {},
+        "fps": {},
+        "hasAudio": {},
+        "hasVideo": {}
+      },
+      "time offset": 0.0,
+      "events": [
+        [
+          2.0,
+          "Coco",
+          "forage",
+          "",
+          "",
+          0
+        ],
+        [
+          4.0,
+          "Coco",
+          "swim",
+          "",
+          "",
+          0
+        ],
+        [
+          6.0,
+          "Coco",
+          "swim",
+          "",
+          "",
+          0
+        ],
+        [
+          1.5,
+          "",
+          "forage",
+          "",
+          "",
+          0
+        ],
+        [
+          3.0,
+          "Maui",
+          "rest",
+          "",
+          "",
+          0
+        ],
+        [
+          7.0,
+          "Maui",
+          "rest",
+          "",
+          "",
+          0
+        ]
+      ]
+    }
+  },
+  "behavioral_categories": [],
+  "behavioral_categories_config": {},
+  "independent_variables": {},
+  "coding_map": {},
+  "behaviors_coding_map": [],
+  "converters": {}
+}

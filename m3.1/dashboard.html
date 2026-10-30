@@ -1,0 +1,1275 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Meridian Capital — Financial Dashboard</title>
+<style>
+  /* ---------- Design tokens ---------- */
+  :root {
+    --bg: #0b0f1a;
+    --bg-soft: #111726;
+    --surface: #151c2e;
+    --surface-2: #1b2438;
+    --surface-3: #222c44;
+    --stroke: rgba(255, 255, 255, 0.08);
+    --stroke-strong: rgba(255, 255, 255, 0.16);
+    --text: #eef2fb;
+    --text-dim: #a6b0c8;
+    --text-faint: #6f7a94;
+    --accent: #5b8cff;
+    --accent-2: #22d3a7;
+    --accent-3: #f5a524;
+    --danger: #f2557a;
+    --violet: #a78bfa;
+    --radius: 16px;
+    --radius-sm: 10px;
+    --shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  }
+
+  html[data-theme="light"] {
+    --bg: #eef1f7;
+    --bg-soft: #f6f8fc;
+    --surface: #ffffff;
+    --surface-2: #f4f6fb;
+    --surface-3: #e9edf6;
+    --stroke: rgba(16, 24, 40, 0.09);
+    --stroke-strong: rgba(16, 24, 40, 0.18);
+    --text: #101828;
+    --text-dim: #5a6478;
+    --text-faint: #8b94a8;
+    --shadow: 0 14px 34px rgba(16, 24, 40, 0.10);
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body { height: 100%; }
+
+  body {
+    margin: 0;
+    background:
+      radial-gradient(1100px 620px at 12% -8%, rgba(91, 140, 255, 0.16), transparent 60%),
+      radial-gradient(900px 520px at 92% 0%, rgba(34, 211, 167, 0.12), transparent 62%),
+      var(--bg);
+    color: var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap {
+    max-width: 1360px;
+    margin: 0 auto;
+    padding: 28px 24px 56px;
+  }
+
+  /* ---------- Header ---------- */
+  header.top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    margin-bottom: 24px;
+  }
+
+  .brand { display: flex; align-items: center; gap: 14px; }
+
+  .logo {
+    width: 44px; height: 44px;
+    border-radius: 13px;
+    display: grid; place-items: center;
+    background: linear-gradient(140deg, var(--accent), var(--violet));
+    box-shadow: 0 10px 24px rgba(91, 140, 255, 0.35);
+    font-weight: 800; font-size: 1.05rem; letter-spacing: -0.5px;
+    color: #fff;
+  }
+
+  .brand h1 {
+    margin: 0;
+    font-size: 1.28rem;
+    font-weight: 680;
+    letter-spacing: -0.2px;
+  }
+
+  .brand p {
+    margin: 1px 0 0;
+    font-size: 0.82rem;
+    color: var(--text-faint);
+  }
+
+  .top-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+  .seg {
+    display: inline-flex;
+    padding: 3px;
+    gap: 2px;
+    border: 1px solid var(--stroke);
+    border-radius: 11px;
+    background: var(--surface);
+  }
+
+  .seg button {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--text-dim);
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 550;
+    padding: 6px 13px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+
+  .seg button:hover { color: var(--text); }
+  .seg button[aria-pressed="true"] {
+    background: var(--surface-3);
+    color: var(--text);
+    box-shadow: inset 0 0 0 1px var(--stroke-strong);
+  }
+
+  .icon-btn {
+    appearance: none;
+    border: 1px solid var(--stroke);
+    background: var(--surface);
+    color: var(--text-dim);
+    width: 38px; height: 38px;
+    border-radius: 11px;
+    display: grid; place-items: center;
+    cursor: pointer;
+    font-size: 1rem;
+    transition: color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .icon-btn:hover { color: var(--text); border-color: var(--stroke-strong); }
+
+  /* ---------- KPI cards ---------- */
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(232px, 1fr));
+    gap: 16px;
+    margin-bottom: 18px;
+  }
+
+  .card {
+    background: linear-gradient(180deg, var(--surface) 0%, var(--bg-soft) 100%);
+    border: 1px solid var(--stroke);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+
+  .kpi { padding: 18px 18px 14px; position: relative; overflow: hidden; }
+
+  .kpi::after {
+    content: "";
+    position: absolute; inset: 0 0 auto 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--kpi-color, var(--accent)), transparent);
+    opacity: 0.85;
+  }
+
+  .kpi-label {
+    font-size: 0.74rem;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: var(--text-faint);
+    font-weight: 620;
+  }
+
+  .kpi-value {
+    margin: 8px 0 0;
+    font-size: 1.72rem;
+    font-weight: 700;
+    letter-spacing: -0.6px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .kpi-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 10px;
+  }
+
+  .delta {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.78rem;
+    font-weight: 640;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .delta.up { color: var(--accent-2); background: rgba(34, 211, 167, 0.13); }
+  .delta.down { color: var(--danger); background: rgba(242, 85, 122, 0.13); }
+  .delta.flat { color: var(--text-dim); background: var(--surface-3); }
+
+  .kpi-note { font-size: 0.76rem; color: var(--text-faint); }
+
+  .spark { display: block; width: 100%; height: 38px; margin-top: 10px; }
+
+  /* ---------- Grid ---------- */
+  .grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr);
+    gap: 16px;
+    margin-bottom: 18px;
+  }
+
+  @media (max-width: 1000px) {
+    .grid { grid-template-columns: 1fr; }
+  }
+
+  .panel { padding: 18px 18px 16px; }
+
+  .panel-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+
+  .panel-head h2 {
+    margin: 0;
+    font-size: 0.98rem;
+    font-weight: 650;
+    letter-spacing: -0.1px;
+  }
+
+  .panel-head p {
+    margin: 3px 0 0;
+    font-size: 0.78rem;
+    color: var(--text-faint);
+  }
+
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; }
+
+  .legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.76rem;
+    color: var(--text-dim);
+  }
+
+  .dot { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+
+  .chart-box { position: relative; height: 288px; }
+  .chart-box canvas { width: 100%; height: 100%; display: block; }
+
+  .tooltip {
+    position: absolute;
+    pointer-events: none;
+    opacity: 0;
+    transform: translate(-50%, -112%);
+    background: var(--surface-3);
+    border: 1px solid var(--stroke-strong);
+    border-radius: 10px;
+    padding: 8px 11px;
+    font-size: 0.76rem;
+    box-shadow: var(--shadow);
+    transition: opacity 0.12s ease;
+    white-space: nowrap;
+    z-index: 5;
+  }
+
+  .tooltip b { display: block; font-size: 0.8rem; margin-bottom: 4px; }
+  .tooltip i { font-style: normal; color: var(--text-dim); }
+  .tooltip .v { font-variant-numeric: tabular-nums; font-weight: 640; }
+
+  /* ---------- Donut ---------- */
+  .donut-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .donut-box { position: relative; width: 190px; height: 190px; }
+  .donut-box canvas { width: 100%; height: 100%; display: block; }
+
+  .donut-center {
+    position: absolute; inset: 0;
+    display: grid; place-content: center; text-align: center;
+    pointer-events: none;
+  }
+
+  .donut-center .amt {
+    font-size: 1.28rem; font-weight: 700; letter-spacing: -0.4px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .donut-center .lbl { font-size: 0.72rem; color: var(--text-faint); }
+
+  .breakdown { width: 100%; display: grid; gap: 9px; }
+
+  .bd-row {
+    display: grid;
+    grid-template-columns: 10px 1fr auto auto;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.82rem;
+  }
+
+  .bd-row .name { color: var(--text-dim); }
+  .bd-row .amt { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .bd-row .pct { color: var(--text-faint); font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
+
+  /* ---------- Table ---------- */
+  .table-card { padding: 0; overflow: hidden; }
+
+  .table-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 18px;
+    border-bottom: 1px solid var(--stroke);
+  }
+
+  .search {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  .search input {
+    appearance: none;
+    width: 250px;
+    max-width: 100%;
+    background: var(--surface-2);
+    border: 1px solid var(--stroke);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.85rem;
+    padding: 9px 12px 9px 34px;
+    border-radius: 10px;
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .search input::placeholder { color: var(--text-faint); }
+
+  .search input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(91, 140, 255, 0.18);
+  }
+
+  .search svg { position: absolute; left: 11px; opacity: 0.5; pointer-events: none; }
+
+  .toolbar-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+  .count-pill {
+    font-size: 0.78rem;
+    color: var(--text-dim);
+    background: var(--surface-2);
+    border: 1px solid var(--stroke);
+    padding: 6px 11px;
+    border-radius: 999px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .table-scroll { overflow-x: auto; }
+
+  table.fin {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 0.86rem;
+    min-width: 940px;
+  }
+
+  table.fin thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--surface-2);
+    color: var(--text-faint);
+    font-size: 0.72rem;
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    text-align: left;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--stroke-strong);
+    white-space: nowrap;
+    user-select: none;
+  }
+
+  table.fin thead th.sortable { cursor: pointer; transition: color 0.15s ease; }
+  table.fin thead th.sortable:hover { color: var(--text); }
+
+  table.fin thead th.num { text-align: right; }
+
+  .sort-ind {
+    display: inline-block;
+    margin-left: 6px;
+    opacity: 0.35;
+    font-size: 0.7rem;
+    transition: opacity 0.15s ease, transform 0.15s ease;
+  }
+
+  th.sorted .sort-ind { opacity: 1; color: var(--accent); }
+  th.sorted.desc .sort-ind { transform: rotate(180deg); }
+
+  table.fin tbody td {
+    padding: 13px 16px;
+    border-bottom: 1px solid var(--stroke);
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+
+  table.fin tbody td.num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    font-family: var(--mono);
+    font-size: 0.82rem;
+  }
+
+  table.fin tbody tr { transition: background 0.12s ease; }
+  table.fin tbody tr:nth-child(even) { background: rgba(255, 255, 255, 0.018); }
+  html[data-theme="light"] table.fin tbody tr:nth-child(even) { background: rgba(16, 24, 40, 0.022); }
+  table.fin tbody tr:hover { background: rgba(91, 140, 255, 0.09); }
+
+  .entity { display: flex; align-items: center; gap: 11px; }
+
+  .avatar {
+    width: 32px; height: 32px;
+    border-radius: 9px;
+    display: grid; place-items: center;
+    font-size: 0.72rem; font-weight: 700;
+    color: #fff;
+    flex: none;
+  }
+
+  .entity .nm { font-weight: 600; }
+  .entity .sub { font-size: 0.74rem; color: var(--text-faint); }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.74rem;
+    font-weight: 620;
+    padding: 4px 10px;
+    border-radius: 999px;
+  }
+
+  .pill::before {
+    content: "";
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  .pill.growth { color: var(--accent-2); background: rgba(34, 211, 167, 0.12); }
+  .pill.steady { color: var(--accent); background: rgba(91, 140, 255, 0.13); }
+  .pill.watch  { color: var(--accent-3); background: rgba(245, 165, 36, 0.13); }
+  .pill.risk   { color: var(--danger); background: rgba(242, 85, 122, 0.13); }
+
+  .bar-cell { display: flex; align-items: center; gap: 10px; justify-content: flex-end; }
+
+  .bar {
+    width: 74px; height: 6px;
+    border-radius: 999px;
+    background: var(--surface-3);
+    overflow: hidden;
+    flex: none;
+  }
+
+  .bar > span {
+    display: block; height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--accent), var(--violet));
+  }
+
+  .bar > span.warn { background: linear-gradient(90deg, var(--accent-3), var(--danger)); }
+
+  table.fin tfoot td {
+    padding: 14px 16px;
+    background: var(--surface-2);
+    font-weight: 680;
+    font-size: 0.84rem;
+    border-top: 1px solid var(--stroke-strong);
+    white-space: nowrap;
+  }
+
+  table.fin tfoot td.num { text-align: right; font-family: var(--mono); font-size: 0.82rem; }
+
+  .empty {
+    padding: 44px 16px;
+    text-align: center;
+    color: var(--text-faint);
+    font-size: 0.88rem;
+  }
+
+  .pager {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 18px;
+    border-top: 1px solid var(--stroke);
+    flex-wrap: wrap;
+  }
+
+  .pager .info { font-size: 0.79rem; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+
+  .pager .pages { display: flex; gap: 6px; align-items: center; }
+
+  .pg {
+    appearance: none;
+    min-width: 34px; height: 34px;
+    padding: 0 10px;
+    border-radius: 9px;
+    border: 1px solid var(--stroke);
+    background: var(--surface-2);
+    color: var(--text-dim);
+    font: inherit; font-size: 0.82rem;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+
+  .pg:hover:not(:disabled) { background: var(--surface-3); color: var(--text); }
+  .pg[aria-current="true"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 640; }
+  .pg:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  footer.note {
+    margin-top: 22px;
+    text-align: center;
+    font-size: 0.76rem;
+    color: var(--text-faint);
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div class="brand">
+      <div class="logo">M</div>
+      <div>
+        <h1>Meridian Capital</h1>
+        <p>Consolidated financial overview &middot; FY2026 Q3</p>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <div class="seg" id="range" role="group" aria-label="Date range">
+        <button type="button" data-range="6M" aria-pressed="false">6M</button>
+        <button type="button" data-range="1Y" aria-pressed="true">1Y</button>
+        <button type="button" data-range="3Y" aria-pressed="false">3Y</button>
+      </div>
+      <button class="icon-btn" id="theme" type="button" title="Toggle theme" aria-label="Toggle theme">◐</button>
+    </div>
+  </header>
+
+  <!-- KPI row -->
+  <section class="kpis" id="kpis"></section>
+
+  <!-- Charts -->
+  <section class="grid">
+    <div class="card panel">
+      <div class="panel-head">
+        <div>
+          <h2>Revenue vs. Operating Expense</h2>
+          <p>Trailing twelve months, USD millions</p>
+        </div>
+        <div class="legend">
+          <span><i class="dot" style="background:#5b8cff"></i>Revenue</span>
+          <span><i class="dot" style="background:#f5a524"></i>OpEx</span>
+          <span><i class="dot" style="background:#22d3a7"></i>Net margin</span>
+        </div>
+      </div>
+      <div class="chart-box">
+        <canvas id="mainChart"></canvas>
+        <div class="tooltip" id="tip"></div>
+      </div>
+    </div>
+
+    <div class="card panel">
+      <div class="panel-head">
+        <div>
+          <h2>Revenue by Segment</h2>
+          <p>Share of total, FY2026</p>
+        </div>
+      </div>
+      <div class="donut-wrap">
+        <div class="donut-box">
+          <canvas id="donut"></canvas>
+          <div class="donut-center">
+            <div class="amt" id="donutAmt">$0</div>
+            <div class="lbl">Total revenue</div>
+          </div>
+        </div>
+        <div class="breakdown" id="breakdown"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Table -->
+  <section class="card table-card">
+    <div class="table-toolbar">
+      <div class="search">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.6-3.6"></path>
+        </svg>
+        <input id="q" type="search" placeholder="Search company, ticker, segment…" aria-label="Search table" />
+      </div>
+      <div class="toolbar-right">
+        <div class="seg" id="segFilter" role="group" aria-label="Segment filter">
+          <button type="button" data-seg="All" aria-pressed="true">All</button>
+          <button type="button" data-seg="Enterprise" aria-pressed="false">Enterprise</button>
+          <button type="button" data-seg="Mid-Market" aria-pressed="false">Mid-Market</button>
+          <button type="button" data-seg="SMB" aria-pressed="false">SMB</button>
+        </div>
+        <span class="count-pill" id="countPill">0 rows</span>
+      </div>
+    </div>
+
+    <div class="table-scroll">
+      <table class="fin" id="finTable">
+        <thead>
+          <tr>
+            <th class="sortable" data-key="company">Company <span class="sort-ind">▲</span></th>
+            <th class="sortable" data-key="segment">Segment <span class="sort-ind">▲</span></th>
+            <th class="sortable num" data-key="revenue">Revenue <span class="sort-ind">▲</span></th>
+            <th class="sortable num" data-key="growth">YoY Growth <span class="sort-ind">▲</span></th>
+            <th class="sortable num" data-key="margin">Margin <span class="sort-ind">▲</span></th>
+            <th class="sortable num" data-key="ebitda">EBITDA <span class="sort-ind">▲</span></th>
+            <th class="sortable num" data-key="debt">Net Debt <span class="sort-ind">▲</span></th>
+            <th class="sortable" data-key="status">Status <span class="sort-ind">▲</span></th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+        <tfoot id="tfoot"></tfoot>
+      </table>
+      <div class="empty" id="empty" hidden>No rows match the current filters.</div>
+    </div>
+
+    <div class="pager">
+      <div class="info" id="pageInfo"></div>
+      <div class="pages" id="pages"></div>
+    </div>
+  </section>
+
+  <footer class="note">Demonstration dashboard &middot; synthetic data &middot; not investment advice</footer>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const fmtM = (n) => "$" + n.toLocaleString("en-US", { maximumFractionDigits: 1 }) + "M";
+  const fmtPct = (n) => (n >= 0 ? "+" : "") + n.toFixed(1) + "%";
+
+  /* ================= Data ================= */
+
+  const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+
+  const SERIES = {
+    "6M": {
+      labels: MONTHS.slice(0, 6),
+      revenue: [38.2, 41.6, 44.9, 47.3, 52.8, 58.4],
+      opex:    [29.4, 31.1, 33.0, 34.6, 37.9, 40.2]
+    },
+    "1Y": {
+      labels: MONTHS,
+      revenue: [31.4, 33.8, 36.2, 34.9, 38.2, 41.6, 44.9, 47.3, 52.8, 55.1, 58.4, 63.7],
+      opex:    [25.1, 26.4, 27.9, 27.2, 29.4, 31.1, 33.0, 34.6, 37.9, 39.2, 40.2, 43.1]
+    },
+    "3Y": {
+      labels: ["Q3'24","Q4'24","Q1'25","Q2'25","Q3'25","Q4'25","Q1'26","Q2'26","Q3'26"],
+      revenue: [22.1, 24.6, 26.9, 29.4, 31.8, 34.2, 37.6, 41.3, 46.8],
+      opex:    [18.9, 20.1, 21.4, 22.8, 24.0, 25.6, 27.1, 29.4, 31.2]
+    }
+  };
+
+  const SEGMENTS = [
+    { name: "Enterprise", value: 214.6, color: "#5b8cff" },
+    { name: "Mid-Market", value: 128.3, color: "#22d3a7" },
+    { name: "SMB", value: 74.9, color: "#f5a524" },
+    { name: "Services", value: 41.2, color: "#a78bfa" }
+  ];
+
+  const KPIS = {
+    "6M": [
+      { label: "Total Revenue", value: "$283.2M", delta: 18.4, note: "vs. prior 6M", color: "#5b8cff", spark: [38,42,45,47,53,58] },
+      { label: "Net Income",   value: "$61.8M",  delta: 12.1, note: "21.8% net margin", color: "#22d3a7", spark: [9,11,12,13,15,17] },
+      { label: "EBITDA",       value: "$94.6M",  delta: 9.7,  note: "33.4% margin", color: "#a78bfa", spark: [26,28,29,31,33,34] },
+      { label: "Free Cash Flow", value: "$47.3M", delta: -3.2, note: "capex cycle", color: "#f5a524", spark: [14,13,12,11,10,9] }
+    ],
+    "1Y": [
+      { label: "Total Revenue", value: "$538.3M", delta: 22.6, note: "vs. FY2025", color: "#5b8cff", spark: [31,34,36,35,38,42,45,47,53,55,58,64] },
+      { label: "Net Income",   value: "$118.4M", delta: 15.3, note: "22.0% net margin", color: "#22d3a7", spark: [14,15,16,16,18,19,21,22,24,25,27,29] },
+      { label: "EBITDA",       value: "$179.2M", delta: 14.8, note: "33.3% margin", color: "#a78bfa", spark: [38,40,42,41,44,46,48,50,53,55,57,60] },
+      { label: "Free Cash Flow", value: "$96.1M", delta: 6.4,  note: "17.9% conversion", color: "#f5a524", spark: [10,11,12,11,13,14,15,16,17,18,19,21] }
+    ],
+    "3Y": [
+      { label: "Total Revenue", value: "$1.42B", delta: 28.4, note: "3-yr CAGR", color: "#5b8cff", spark: [22,25,27,29,32,34,38,41,47] },
+      { label: "Net Income",   value: "$312.6M", delta: 24.9, note: "22.0% net margin", color: "#22d3a7", spark: [5,6,6,7,8,9,10,11,13] },
+      { label: "EBITDA",       value: "$468.9M", delta: 21.7, note: "33.0% margin", color: "#a78bfa", spark: [12,13,14,15,16,17,19,20,22] },
+      { label: "Free Cash Flow", value: "$251.3M", delta: 19.2, note: "53.6% conversion", color: "#f5a524", spark: [7,8,8,9,10,11,12,13,15] }
+    ]
+  };
+
+  const ROWS = [
+    { company: "Northwind Systems", ticker: "NWDS", segment: "Enterprise", revenue: 84.2, growth: 24.8, margin: 31.4, ebitda: 26.4, debt: 41.2, status: "growth",  color: "#5b8cff" },
+    { company: "Helios Analytics", ticker: "HLSO", segment: "Enterprise", revenue: 71.9, growth: 18.2, margin: 28.7, ebitda: 20.6, debt: 33.8, status: "growth",  color: "#7c5cff" },
+    { company: "Vertex Dynamics", ticker: "VTDY", segment: "Enterprise", revenue: 58.5, growth: 11.4, margin: 24.1, ebitda: 14.1, debt: 52.7, status: "steady",  color: "#a78bfa" },
+    { company: "Cobalt Financial", ticker: "CBTF", segment: "Enterprise", revenue: 46.3, growth: -4.6, margin: 16.8, ebitda: 7.8,  debt: 88.4, status: "risk",   color: "#f2557a" },
+    { company: "Lumen Retail Group", ticker: "LMNR", segment: "Mid-Market", revenue: 39.7, growth: 16.9, margin: 22.6, ebitda: 9.0,  debt: 24.1, status: "growth",  color: "#22d3a7" },
+    { company: "Ironwood Logistics", ticker: "IRWD", segment: "Mid-Market", revenue: 33.1, growth: 9.3,  margin: 19.4, ebitda: 6.4,  debt: 29.8, status: "steady",  color: "#2bb8c9" },
+    { company: "Silverline Media", ticker: "SLVM", segment: "Mid-Market", revenue: 28.4, growth: 6.1,  margin: 17.2, ebitda: 4.9,  debt: 31.5, status: "steady",  color: "#f5a524" },
+    { company: "Granite Peak Foods", ticker: "GRPF", segment: "Mid-Market", revenue: 27.1, growth: -2.8, margin: 12.5, ebitda: 3.4,  debt: 44.9, status: "watch",  color: "#f59e0b" },
+    { company: "Bluepeak Software", ticker: "BLPK", segment: "SMB", revenue: 21.8, growth: 31.5, margin: 26.9, ebitda: 5.9,  debt: 12.3, status: "growth",  color: "#22d3a7" },
+    { company: "Harbor & Co.", ticker: "HRBC", segment: "SMB", revenue: 18.6, growth: 8.7,  margin: 18.3, ebitda: 3.4,  debt: 9.6,  status: "steady",  color: "#5b8cff" },
+    { company: "Pinewood Services", ticker: "PNWD", segment: "SMB", revenue: 15.2, growth: 4.2,  margin: 14.1, ebitda: 2.1,  debt: 18.7, status: "watch",  color: "#f5a524" },
+    { company: "Quill & Co.", ticker: "QLLC", segment: "SMB", revenue: 12.4, growth: -7.9, margin: 8.6,  ebitda: 1.1,  debt: 27.4, status: "risk",   color: "#f2557a" },
+    { company: "Atlas Advisory", ticker: "ATLS", segment: "Services", revenue: 24.9, growth: 13.7, margin: 33.8, ebitda: 8.4,  debt: 6.2,  status: "growth",  color: "#a78bfa" },
+    { company: "Meridian Partners", ticker: "MRDP", segment: "Services", revenue: 16.3, growth: 7.2,  margin: 29.4, ebitda: 4.8,  debt: 4.1,  status: "steady",  color: "#8b5cf6" }
+  ];
+
+  const STATUS_LABEL = { growth: "Growth", steady: "Steady", watch: "Watch", risk: "At Risk" };
+
+  /* ================= Theme ================= */
+
+  const root = document.documentElement;
+  $("theme").addEventListener("click", () => {
+    const next = root.dataset.theme === "dark" ? "light" : "dark";
+    root.dataset.theme = next;
+    drawMain();
+    drawDonut();
+    drawSparks();
+  });
+
+  /* ================= KPI cards ================= */
+
+  function sparkPath(values, w, h) {
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const span = max - min || 1;
+    return values.map((v, i) => {
+      const x = (i / (values.length - 1)) * (w - 4) + 2;
+      const y = h - 3 - ((v - min) / span) * (h - 8);
+      return [x, y];
+    });
+  }
+
+  function drawSpark(canvas, values, color) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = canvas.clientWidth || 200;
+    const h = canvas.clientHeight || 38;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const pts = sparkPath(values, w, h);
+    const css = getComputedStyle(root);
+    const fill = css.getPropertyValue("--surface-3").trim() || "#222c44";
+
+    // area
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], h);
+    pts.forEach((p) => ctx.lineTo(p[0], p[1]));
+    ctx.lineTo(pts[pts.length - 1][0], h);
+    ctx.closePath();
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, hexA(color, 0.30));
+    g.addColorStop(1, hexA(color, 0));
+    ctx.fillStyle = g;
+    ctx.fill();
+
+    // line
+    ctx.beginPath();
+    pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.lineJoin = "round";
+    ctx.stroke();
+
+    // last point
+    const last = pts[pts.length - 1];
+    ctx.beginPath();
+    ctx.arc(last[0], last[1], 3, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(last[0], last[1], 3, 0, Math.PI * 2);
+    ctx.strokeStyle = fill;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  function hexA(hex, a) {
+    const h = hex.replace("#", "");
+    const n = parseInt(h.length === 3 ? h.split("").map((c) => c + c).join("") : h, 16);
+    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+  }
+
+  function drawSparks() {
+    document.querySelectorAll(".spark").forEach((c) => {
+      const vals = JSON.parse(c.dataset.vals);
+      drawSpark(c, vals, c.dataset.color);
+    });
+  }
+
+  function renderKPIs(range) {
+    const host = $("kpis");
+    host.innerHTML = "";
+    KPIS[range].forEach((k) => {
+      const dir = k.delta > 0.05 ? "up" : k.delta < -0.05 ? "down" : "flat";
+      const arrow = dir === "up" ? "▲" : dir === "down" ? "▼" : "■";
+      const el = document.createElement("article");
+      el.className = "card kpi";
+      el.style.setProperty("--kpi-color", k.color);
+      el.innerHTML = `
+        <div class="kpi-label">${k.label}</div>
+        <div class="kpi-value">${k.value}</div>
+        <div class="kpi-foot">
+          <span class="delta ${dir}">${arrow} ${fmtPct(k.delta)}</span>
+          <span class="kpi-note">${k.note}</span>
+        </div>
+        <canvas class="spark" data-vals='${JSON.stringify(k.spark)}' data-color="${k.color}"></canvas>`;
+      host.appendChild(el);
+    });
+    drawSparks();
+  }
+
+  /* ================= Main chart ================= */
+
+  const mainCanvas = $("mainChart");
+  const tip = $("tip");
+  let mainGeom = null;
+
+  function cssVar(name) {
+    return getComputedStyle(root).getPropertyValue(name).trim();
+  }
+
+  function drawMain() {
+    const range = currentRange;
+    const data = SERIES[range];
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const box = mainCanvas.parentElement.getBoundingClientRect();
+    const w = box.width;
+    const h = box.height;
+    mainCanvas.width = Math.round(w * dpr);
+    mainCanvas.height = Math.round(h * dpr);
+    const ctx = mainCanvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const padL = 46, padR = 46, padT = 16, padB = 30;
+    const plotW = w - padL - padR;
+    const plotH = h - padT - padB;
+
+    const all = data.revenue.concat(data.opex);
+    const max = Math.ceil(Math.max(...all) / 10) * 10;
+    const min = 0;
+    const yOf = (v) => padT + plotH - ((v - min) / (max - min)) * plotH;
+    const xOf = (i) => padL + (data.labels.length === 1 ? plotW / 2 : (i / (data.labels.length - 1)) * plotW);
+
+    const grid = cssVar("--stroke");
+    const textFaint = cssVar("--text-faint");
+    const textDim = cssVar("--text-dim");
+
+    // grid + y labels
+    ctx.font = "11px ui-sans-serif, system-ui, sans-serif";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    const steps = 4;
+    for (let i = 0; i <= steps; i++) {
+      const v = (max / steps) * i;
+      const y = yOf(v);
+      ctx.beginPath();
+      ctx.strokeStyle = grid;
+      ctx.lineWidth = 1;
+      ctx.moveTo(padL, y);
+      ctx.lineTo(w - padR, y);
+      ctx.stroke();
+      ctx.fillStyle = textFaint;
+      ctx.fillText("$" + Math.round(v) + "M", padL - 9, y);
+    }
+
+    // x labels
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    const skip = data.labels.length > 9 ? 2 : 1;
+    data.labels.forEach((lb, i) => {
+      if (i % skip !== 0 && i !== data.labels.length - 1) return;
+      ctx.fillStyle = textFaint;
+      ctx.fillText(lb, xOf(i), padT + plotH + 10);
+    });
+
+    // right axis: net margin %
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    const marginMax = 40;
+    for (let i = 0; i <= steps; i++) {
+      const v = (marginMax / steps) * i;
+      const y = padT + plotH - (v / marginMax) * plotH;
+      ctx.fillStyle = textFaint;
+      ctx.fillText(v.toFixed(0) + "%", w - padR + 9, y);
+    }
+
+    const revPts = data.revenue.map((v, i) => [xOf(i), yOf(v)]);
+    const opxPts = data.opex.map((v, i) => [xOf(i), yOf(v)]);
+    const marginPts = data.revenue.map((v, i) => {
+      const m = ((v - data.opex[i]) / v) * 100;
+      return [xOf(i), padT + plotH - (m / marginMax) * plotH];
+    });
+
+    // revenue area
+    const areaGrad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
+    areaGrad.addColorStop(0, "rgba(91,140,255,0.30)");
+    areaGrad.addColorStop(1, "rgba(91,140,255,0.01)");
+    ctx.beginPath();
+    ctx.moveTo(revPts[0][0], padT + plotH);
+    revPts.forEach((p) => ctx.lineTo(p[0], p[1]));
+    ctx.lineTo(revPts[revPts.length - 1][0], padT + plotH);
+    ctx.closePath();
+    ctx.fillStyle = areaGrad;
+    ctx.fill();
+
+    // opex area
+    const opexGrad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
+    opexGrad.addColorStop(0, "rgba(245,165,36,0.22)");
+    opexGrad.addColorStop(1, "rgba(245,165,36,0.01)");
+    ctx.beginPath();
+    ctx.moveTo(opxPts[0][0], padT + plotH);
+    opxPts.forEach((p) => ctx.lineTo(p[0], p[1]));
+    ctx.lineTo(opxPts[opxPts.length - 1][0], padT + plotH);
+    ctx.closePath();
+    ctx.fillStyle = opexGrad;
+    ctx.fill();
+
+    // margin line (dashed)
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    marginPts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+    ctx.strokeStyle = "#22d3a7";
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    ctx.restore();
+
+    // revenue line
+    ctx.beginPath();
+    revPts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+    ctx.strokeStyle = "#5b8cff";
+    ctx.lineWidth = 2.6;
+    ctx.lineJoin = "round";
+    ctx.stroke();
+
+    // opex line
+    ctx.beginPath();
+    opxPts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+    ctx.strokeStyle = "#f5a524";
+    ctx.lineWidth = 2.2;
+    ctx.lineJoin = "round";
+    ctx.stroke();
+
+    // points
+    revPts.forEach((p) => {
+      ctx.beginPath();
+      ctx.arc(p[0], p[1], 3.4, 0, Math.PI * 2);
+      ctx.fillStyle = "#5b8cff";
+      ctx.fill();
+      ctx.strokeStyle = cssVar("--surface");
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    });
+
+    mainGeom = { revPts, opxPts, marginPts, data, xOf, yOf, padL, padR, padT, plotH, plotW, w, h };
+  }
+
+  mainCanvas.addEventListener("mousemove", (e) => {
+    if (!mainGeom) return;
+    const rect = mainCanvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const g = mainGeom;
+    let idx = -1;
+    let best = Infinity;
+    g.revPts.forEach((p, i) => {
+      const d = Math.abs(p[0] - mx);
+      if (d < best) { best = d; idx = i; }
+    });
+    if (idx < 0 || best > 40) { tip.style.opacity = 0; return; }
+
+    const rev = g.data.revenue[idx];
+    const opx = g.data.opex[idx];
+    const margin = ((rev - opx) / rev) * 100;
+    tip.innerHTML = `
+      <b>${g.data.labels[idx]}</b>
+      <i>Revenue</i> <span class="v">${fmtM(rev)}</span><br>
+      <i>OpEx</i> <span class="v">${fmtM(opx)}</span><br>
+      <i>Net margin</i> <span class="v">${margin.toFixed(1)}%</span>`;
+    tip.style.left = g.revPts[idx][0] + "px";
+    tip.style.top = g.revPts[idx][1] + "px";
+    tip.style.opacity = 1;
+  });
+
+  mainCanvas.addEventListener("mouseleave", () => { tip.style.opacity = 0; });
+
+  /* ================= Donut ================= */
+
+  function drawDonut() {
+    const canvas = $("donut");
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const size = canvas.parentElement.getBoundingClientRect().width;
+    canvas.width = Math.round(size * dpr);
+    canvas.height = Math.round(size * dpr);
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, size, size);
+
+    const total = SEGMENTS.reduce((s, x) => s + x.value, 0);
+    const cx = size / 2, cy = size / 2;
+    const R = size / 2 - 6;
+    const thickness = R * 0.34;
+    const r = R - thickness / 2;
+
+    let start = -Math.PI / 2;
+    SEGMENTS.forEach((s) => {
+      const ang = (s.value / total) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, start, start + ang);
+      ctx.strokeStyle = s.color;
+      ctx.lineWidth = thickness;
+      ctx.lineCap = "butt";
+      ctx.stroke();
+      start += ang;
+    });
+
+    // inner subtle ring
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - thickness / 2 - 5, 0, Math.PI * 2);
+    ctx.strokeStyle = cssVar("--stroke");
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    $("donutAmt").textContent = "$" + total.toFixed(1) + "M";
+
+    const host = $("breakdown");
+    host.innerHTML = "";
+    SEGMENTS.forEach((s) => {
+      const pct = (s.value / total) * 100;
+      const row = document.createElement("div");
+      row.className = "bd-row";
+      row.innerHTML = `
+        <i class="dot" style="background:${s.color}"></i>
+        <span class="name">${s.name}</span>
+        <span class="amt">${fmtM(s.value)}</span>
+        <span class="pct">${pct.toFixed(1)}%</span>`;
+      host.appendChild(row);
+    });
+  }
+
+  /* ================= Table ================= */
+
+  const PAGE_SIZE = 6;
+  let sortKey = "revenue";
+  let sortDir = "desc";
+  let currentSeg = "All";
+  let query = "";
+  let page = 1;
+  let currentRange = "1Y";
+
+  function filteredRows() {
+    const q = query.trim().toLowerCase();
+    let rows = ROWS.filter((r) => {
+      const segOk = currentSeg === "All" || r.segment === currentSeg;
+      const qOk = !q || (r.company + " " + r.ticker + " " + r.segment).toLowerCase().includes(q);
+      return segOk && qOk;
+    });
+    rows.sort((a, b) => {
+      const av = a[sortKey], bv = b[sortKey];
+      let cmp;
+      if (typeof av === "number") cmp = av - bv;
+      else cmp = String(av).localeCompare(String(bv));
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+    return rows;
+  }
+
+  function renderTable() {
+    const rows = filteredRows();
+    const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+    if (page > totalPages) page = totalPages;
+    const start = (page - 1) * PAGE_SIZE;
+    const slice = rows.slice(start, start + PAGE_SIZE);
+
+    const tbody = $("tbody");
+    tbody.innerHTML = "";
+    $("empty").hidden = rows.length !== 0;
+
+    const maxRev = Math.max(...ROWS.map((r) => r.revenue));
+
+    slice.forEach((r) => {
+      const tr = document.createElement("tr");
+      const growthCls = r.growth >= 0 ? "up" : "down";
+      const marginPct = r.margin;
+      const barPct = (r.revenue / maxRev) * 100;
+      const warn = r.debt > 60;
+      tr.innerHTML = `
+        <td>
+          <div class="entity">
+            <div class="avatar" style="background:${r.color}">${r.ticker.slice(0, 2)}</div>
+            <div>
+              <div class="nm">${r.company}</div>
+              <div class="sub">${r.ticker}</div>
+            </div>
+          </div>
+        </td>
+        <td>${r.segment}</td>
+        <td class="num">
+          <div class="bar-cell">
+            <span>${fmtM(r.revenue)}</span>
+            <span class="bar"><span style="width:${barPct.toFixed(1)}%"></span></span>
+          </div>
+        </td>
+        <td class="num"><span class="delta ${growthCls}" style="padding:2px 7px">${fmtPct(r.growth)}</span></td>
+        <td class="num">${marginPct.toFixed(1)}%</td>
+        <td class="num">${fmtM(r.ebitda)}</td>
+        <td class="num" style="color:${warn ? "var(--danger)" : "inherit"}">${fmtM(r.debt)}</td>
+        <td><span class="pill ${r.status}">${STATUS_LABEL[r.status]}</span></td>`;
+      tbody.appendChild(tr);
+    });
+
+    // footer totals
+    const tfoot = $("tfoot");
+    tfoot.innerHTML = "";
+    if (rows.length) {
+      const sum = (k) => rows.reduce((s, r) => s + r[k], 0);
+      const wRev = sum("revenue"), wEbitda = sum("ebitda"), wDebt = sum("debt");
+      const wMargin = (sum("margin") / rows.length);
+      const wGrowth = sum("growth") / rows.length;
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>Total (${rows.length} companies)</td>
+        <td>—</td>
+        <td class="num">${fmtM(wRev)}</td>
+        <td class="num"><span class="delta ${wGrowth >= 0 ? "up" : "down"}" style="padding:2px 7px">${fmtPct(wGrowth)}</span></td>
+        <td class="num">${wMargin.toFixed(1)}%</td>
+        <td class="num">${fmtM(wEbitda)}</td>
+        <td class="num">${fmtM(wDebt)}</td>
+        <td>—</td>`;
+      tfoot.appendChild(tr);
+    }
+
+    $("countPill").textContent = rows.length + (rows.length === 1 ? " row" : " rows");
+    $("pageInfo").textContent = rows.length
+      ? `Showing ${start + 1}–${Math.min(start + PAGE_SIZE, rows.length)} of ${rows.length}`
+      : "No results";
+
+    renderPager(totalPages);
+  }
+
+  function renderPager(totalPages) {
+    const host = $("pages");
+    host.innerHTML = "";
+
+    const mk = (label, pageNo, opts = {}) => {
+      const b = document.createElement("button");
+      b.className = "pg";
+      b.type = "button";
+      b.textContent = label;
+      if (opts.current) b.setAttribute("aria-current", "true");
+      if (opts.disabled) b.disabled = true;
+      b.addEventListener("click", () => { page = pageNo; renderTable(); });
+      host.appendChild(b);
+    };
+
+    mk("‹", Math.max(1, page - 1), { disabled: page === 1 });
+
+    const nums = [];
+    for (let i = 1; i <= totalPages; i++) {
+      if (i === 1 || i === totalPages || Math.abs(i - page) <= 1) nums.push(i);
+      else if (nums[nums.length - 1] !== "…") nums.push("…");
+    }
+    nums.forEach((n) => {
+      if (n === "…") {
+        const s = document.createElement("span");
+        s.className = "pg";
+        s.style.border = "0";
+        s.style.background = "transparent";
+        s.style.cursor = "default";
+        s.textContent = "…";
+        host.appendChild(s);
+      } else {
+        mk(String(n), n, { current: n === page });
+      }
+    });
+
+    mk("›", Math.min(totalPages, page + 1), { disabled: page === totalPages });
+  }
+
+  document.querySelectorAll("#finTable thead th.sortable").forEach((th) => {
+    th.addEventListener("click", () => {
+      const key = th.dataset.key;
+      if (sortKey === key) sortDir = sortDir === "asc" ? "desc" : "asc";
+      else { sortKey = key; sortDir = key === "company" || key === "segment" || key === "status" ? "asc" : "desc"; }
+      document.querySelectorAll("#finTable thead th").forEach((h) => h.classList.remove("sorted", "desc"));
+      th.classList.add("sorted");
+      if (sortDir === "desc") th.classList.add("desc");
+      page = 1;
+      renderTable();
+    });
+  });
+
+  $("q").addEventListener("input", (e) => {
+    query = e.target.value;
+    page = 1;
+    renderTable();
+  });
+
+  $("segFilter").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-seg]");
+    if (!btn) return;
+    currentSeg = btn.dataset.seg;
+    $("segFilter").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+    page = 1;
+    renderTable();
+  });
+
+  $("range").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-range]");
+    if (!btn) return;
+    currentRange = btn.dataset.range;
+    $("range").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+    renderKPIs(currentRange);
+    drawMain();
+  });
+
+  /* ================= Boot ================= */
+
+  let resizeTimer = null;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      drawMain();
+      drawDonut();
+      drawSparks();
+    }, 90);
+  });
+
+  renderKPIs(currentRange);
+  drawMain();
+  drawDonut();
+  renderTable();
+})();
+</script>
+</body>
+</html>

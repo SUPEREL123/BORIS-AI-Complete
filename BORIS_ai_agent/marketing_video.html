@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BORIS AI Agent — Marketing Video</title>
+<style>
+  :root {
+    --bg-0: #06070d;
+    --bg-1: #0c1226;
+    --accent-1: #00d4ff;
+    --accent-2: #00ff88;
+    --accent-3: #ff3ea5;
+    --text-1: #e0e0e0;
+    --text-2: #97a3c7;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body { height: 100%; overflow: hidden; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: radial-gradient(ellipse at center, #0a0e22 0%, #04050b 100%);
+    color: var(--text-1);
+    display: grid;
+    place-items: center;
+    min-height: 100vh;
+  }
+
+  /* =====================================================
+     APPLE-LIKE WINDOW CHROME
+     ===================================================== */
+  .window {
+    width: min(1280px, 96vw);
+    height: min(820px, 90vh);
+    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+    border-radius: 14px;
+    box-shadow:
+      0 60px 120px -30px rgba(0, 212, 255, 0.35),
+      0 30px 60px -20px rgba(0, 0, 0, 0.8),
+      0 0 0 1px rgba(255, 255, 255, 0.06);
+    overflow: hidden;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .titlebar {
+    height: 38px;
+    background: rgba(0, 0, 0, 0.4);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    display: flex;
+    align-items: center;
+    padding: 0 14px;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .traffic { display: flex; gap: 8px; }
+  .traffic span {
+    width: 12px; height: 12px; border-radius: 50%;
+  }
+  .traffic .r { background: #ff5f57; }
+  .traffic .y { background: #febc2e; }
+  .traffic .g { background: #28c840; }
+
+  .urlbar {
+    flex: 1;
+    background: rgba(255, 255, 255, 0.06);
+    border-radius: 6px;
+    height: 24px;
+    margin: 0 14px;
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    color: var(--text-2);
+    font-size: 12px;
+    font-family: 'SF Mono', Menlo, monospace;
+    gap: 8px;
+  }
+  .urlbar::before { content: "🔒"; font-size: 10px; }
+
+  /* =====================================================
+     APP CONTENT
+     ===================================================== */
+  .app { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+  .app-header {
+    text-align: center;
+    padding: 18px 20px 12px;
+    background: rgba(255, 255, 255, 0.02);
+  }
+  .app-header h1 {
+    font-size: 1.6rem;
+    background: linear-gradient(45deg, #00d4ff, #00ff88);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    margin-bottom: 4px;
+  }
+  .app-header p { color: #888; font-size: 0.85rem; }
+
+  .main {
+    display: grid;
+    grid-template-columns: 320px 1fr;
+    gap: 14px;
+    padding: 0 18px 18px;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .panel {
+    background: rgba(255, 255, 255, 0.04);
+    border-radius: 12px;
+    padding: 18px;
+    border: 1px solid rgba(255, 255, 255, 0.05);
+  }
+
+  .panel h2 {
+    font-size: 1rem;
+    color: #00d4ff;
+    margin-bottom: 14px;
+  }
+
+  .field { margin-bottom: 14px; }
+  .field label {
+    display: block;
+    color: #aaa;
+    font-size: 0.8rem;
+    margin-bottom: 6px;
+  }
+
+  .input {
+    width: 100%;
+    padding: 10px 12px;
+    background: rgba(0, 0, 0, 0.35);
+    border: 2px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    color: #fff;
+    font-size: 0.9rem;
+  }
+  .input.active { border-color: #00d4ff; }
+
+  .filebox {
+    padding: 14px;
+    background: rgba(0, 0, 0, 0.35);
+    border: 2px dashed rgba(255, 255, 255, 0.15);
+    border-radius: 8px;
+    text-align: center;
+    color: #aaa;
+    font-size: 0.85rem;
+    transition: all 0.3s;
+  }
+  .filebox.loaded {
+    border-style: solid;
+    border-color: #00ff88;
+    background: rgba(0, 255, 136, 0.05);
+    color: #00ff88;
+  }
+  .filebox .filename { font-weight: 600; }
+
+  .btn {
+    width: 100%;
+    padding: 12px;
+    background: linear-gradient(45deg, #00d4ff, #00ff88);
+    color: #1a1a2e;
+    border: none;
+    border-radius: 8px;
+    font-size: 0.95rem;
+    font-weight: 700;
+    cursor: pointer;
+    margin-top: 4px;
+    transition: all 0.2s;
+  }
+  .btn:hover { box-shadow: 0 5px 20px rgba(0, 212, 255, 0.4); }
+  .btn.pressed {
+    transform: scale(0.97);
+    box-shadow: 0 0 30px rgba(0, 255, 136, 0.6);
+  }
+
+  .status {
+    margin-top: 14px;
+    padding: 12px;
+    background: rgba(0, 0, 0, 0.3);
+    border-left: 3px solid #00d4ff;
+    border-radius: 6px;
+    font-size: 0.8rem;
+    color: #aaa;
+    min-height: 60px;
+    line-height: 1.5;
+  }
+  .status strong { color: #fff; }
+  .status .ok { color: #00ff88; }
+  .status .warn { color: #febc2e; }
+
+  .progress {
+    margin-top: 8px;
+    height: 6px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 3px;
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .progress.run { opacity: 1; }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #00d4ff, #00ff88);
+    width: 0%;
+    transition: width 0.2s;
+  }
+
+  /* right column */
+  .right { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+
+  .video-card {
+    background: rgba(0, 0, 0, 0.3);
+    border-radius: 12px;
+    padding: 14px;
+  }
+  .video-card h2 {
+    color: #00ff88;
+    font-size: 0.95rem;
+    margin-bottom: 10px;
+  }
+
+  .video-frame {
+    aspect-ratio: 16 / 9;
+    background: #000;
+    border-radius: 8px;
+    overflow: hidden;
+    position: relative;
+  }
+  .video-frame video {
+    width: 100%; height: 100%; object-fit: cover; display: block;
+  }
+  .video-frame .placeholder {
+    position: absolute; inset: 0;
+    display: grid; place-items: center;
+    color: #444; font-size: 0.9rem;
+  }
+
+  .results-card {
+    background: rgba(255, 255, 255, 0.04);
+    border-radius: 12px;
+    padding: 14px;
+    flex: 1;
+    overflow: auto;
+  }
+  .results-card h2 { color: #00ff88; font-size: 0.95rem; margin-bottom: 10px; }
+
+  .results-body {
+    background: rgba(0, 0, 0, 0.5);
+    border-radius: 8px;
+    padding: 12px;
+    font-family: 'Courier New', monospace;
+    font-size: 0.78rem;
+    line-height: 1.6;
+    color: #ddd;
+    min-height: 110px;
+    white-space: pre-wrap;
+  }
+  .results-body .ok { color: #00ff88; }
+  .results-body .acc { color: #00d4ff; }
+
+  .seg-preview {
+    margin-top: 10px;
+    aspect-ratio: 16 / 9;
+    background: #000;
+    border-radius: 8px;
+    overflow: hidden;
+    display: none;
+  }
+  .seg-preview.show { display: block; }
+  .seg-preview video { width: 100%; height: 100%; object-fit: cover; }
+  .seg-preview .label {
+    position: absolute; top: 8px; left: 8px;
+    background: rgba(0, 0, 0, 0.7); color: #00ff88;
+    padding: 4px 10px; border-radius: 6px; font-size: 0.7rem;
+  }
+
+  .stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 10px;
+    opacity: 0;
+    transition: opacity 0.4s;
+  }
+  .stats.show { opacity: 1; }
+  .stat {
+    background: rgba(255, 255, 255, 0.05);
+    padding: 10px;
+    border-radius: 8px;
+    text-align: center;
+  }
+  .stat .v { color: #00d4ff; font-size: 1.4rem; font-weight: 700; }
+  .stat .l { color: #888; font-size: 0.72rem; }
+
+  /* =====================================================
+     ANIMATED MOUSE CURSOR
+     ===================================================== */
+  .cursor {
+    position: absolute;
+    top: 0; left: 0;
+    width: 22px; height: 22px;
+    pointer-events: none;
+    z-index: 9999;
+    transition: transform 0.6s cubic-bezier(0.34, 1.2, 0.5, 1);
+    will-change: transform;
+  }
+  .cursor svg { width: 100%; height: 100%; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5)); }
+  .cursor::after {
+    content: '';
+    position: absolute;
+    top: 18px; left: 18px;
+    width: 60px; height: 60px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(0, 212, 255, 0.35), transparent 70%);
+    animation: pulse-ring 1.4s infinite;
+  }
+  .cursor.click::after {
+    background: radial-gradient(circle, rgba(0, 255, 136, 0.6), transparent 70%);
+    width: 90px; height: 90px;
+    top: 0; left: 0;
+  }
+  @keyframes pulse-ring {
+    0%   { transform: scale(0.6); opacity: 0.8; }
+    100% { transform: scale(1.4); opacity: 0; }
+  }
+
+  /* =====================================================
+     CLICK RIPPLE
+     ===================================================== */
+  .ripple {
+    position: absolute;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    border: 2px solid #00ff88;
+    pointer-events: none;
+    z-index: 9998;
+    transform: translate(-50%, -50%) scale(0);
+    animation: ripple 0.7s ease-out forwards;
+  }
+  @keyframes ripple {
+    to {
+      transform: translate(-50%, -50%) scale(4);
+      opacity: 0;
+    }
+  }
+
+  /* =====================================================
+     INTRO OVERLAY
+     ===================================================== */
+  .intro {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, #06070d 0%, #0c1226 50%, #131a3a 100%);
+    display: grid;
+    place-items: center;
+    z-index: 10000;
+    transition: opacity 0.6s;
+  }
+  .intro.hide {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .intro-content { text-align: center; }
+  .intro-content .logo {
+    font-size: 3rem;
+    font-weight: 800;
+    background: linear-gradient(45deg, #00d4ff, #00ff88);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    margin-bottom: 12px;
+    animation: glow 2s ease-in-out infinite;
+  }
+  @keyframes glow {
+    0%, 100% { filter: drop-shadow(0 0 10px rgba(0, 212, 255, 0.5)); }
+    50%      { filter: drop-shadow(0 0 25px rgba(0, 255, 136, 0.8)); }
+  }
+  .intro-content .sub { color: #97a3c7; font-size: 0.95rem; margin-bottom: 20px; }
+  .intro-content .loader {
+    width: 200px; height: 3px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 3px;
+    overflow: hidden;
+    margin: 0 auto;
+  }
+  .intro-content .loader div {
+    height: 100%;
+    background: linear-gradient(90deg, #00d4ff, #00ff88);
+    width: 0;
+    animation: loadbar 2.5s ease-out forwards;
+  }
+  @keyframes loadbar { to { width: 100%; } }
+
+  /* =====================================================
+     HUD OVERLAY (replay controls)
+     ===================================================== */
+  .hud {
+    position: absolute;
+    bottom: 14px; right: 14px;
+    display: flex;
+    gap: 6px;
+    z-index: 50;
+  }
+  .hud button {
+    background: rgba(0, 0, 0, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #fff;
+    width: 32px; height: 32px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 14px;
+    backdrop-filter: blur(8px);
+    transition: all 0.2s;
+  }
+  .hud button:hover { background: rgba(0, 212, 255, 0.3); border-color: #00d4ff; }
+  .hud button.on { background: rgba(0, 212, 255, 0.3); border-color: #00d4ff; }
+
+  .progress-timeline {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 3px;
+    background: rgba(255, 255, 255, 0.08);
+    z-index: 40;
+  }
+  .progress-timeline div {
+    height: 100%;
+    background: linear-gradient(90deg, #00d4ff, #00ff88);
+    width: 0;
+    transition: width 0.1s linear;
+  }
+
+  .timestamp {
+    position: absolute;
+    top: 14px; right: 14px;
+    background: rgba(0, 0, 0, 0.6);
+    color: #00d4ff;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-family: 'SF Mono', Menlo, monospace;
+    font-size: 0.75rem;
+    border: 1px solid rgba(0, 212, 255, 0.2);
+    z-index: 30;
+  }
+
+  .caption {
+    position: absolute;
+    bottom: 50px; left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0, 0, 0, 0.75);
+    color: #fff;
+    padding: 10px 22px;
+    border-radius: 999px;
+    font-size: 0.9rem;
+    border: 1px solid rgba(0, 212, 255, 0.3);
+    backdrop-filter: blur(10px);
+    opacity: 0;
+    transition: opacity 0.3s;
+    z-index: 30;
+  }
+  .caption.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div class="window" id="window">
+  <!-- Title bar -->
+  <div class="titlebar">
+    <div class="traffic"><span class="r"></span><span class="y"></span><span class="g"></span></div>
+    <div class="urlbar">localhost:8080</div>
+  </div>
+
+  <!-- App -->
+  <div class="app">
+    <div class="app-header">
+      <h1>YOLOE Video Segmentation Platform</h1>
+      <p>Upload any video, specify the animal, and get instant segmentation results</p>
+    </div>
+
+    <div class="main">
+      <!-- Control panel -->
+      <div class="panel">
+        <h2>⚙️ Configuration</h2>
+
+        <div class="field">
+          <label>📁 Upload Video</label>
+          <div class="filebox" id="filebox">
+            <span id="fileboxText">Drop video here or click to browse</span>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>🦁 Animal Name</label>
+          <input class="input" id="animalInput" type="text" value="panda" readonly />
+        </div>
+
+        <button class="btn" id="runBtn">🚀 Run Segmentation</button>
+
+        <div class="status" id="status">Ready to process video</div>
+        <div class="progress" id="progressBar"><div class="progress-fill" id="progressFill"></div></div>
+
+        <div class="stats" id="statsPanel">
+          <div class="stat"><div class="v" id="totalFrames">0</div><div class="l">Total Frames</div></div>
+          <div class="stat"><div class="v" id="detectedFrames">0</div><div class="l">Detected Frames</div></div>
+        </div>
+      </div>
+
+      <!-- Right column -->
+      <div class="right">
+        <div class="video-card">
+          <h2>🎥 Original Video</h2>
+          <div class="video-frame" id="videoFrame">
+            <div class="placeholder" id="videoPlaceholder">No video loaded</div>
+            <video id="origVideo" src="segmented_video/segmented_panda.mp4" muted loop playsinline></video>
+          </div>
+        </div>
+
+        <div class="results-card">
+          <h2>📊 Results</h2>
+          <div class="results-body" id="results">Results will appear here after processing...</div>
+          <div class="seg-preview" id="segPreview">
+            <span class="label">✅ SEGMENTED</span>
+            <video id="segVideo" src="segmented_video/segmented_panda.mp4" muted loop playsinline></video>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cursor -->
+  <div class="cursor" id="cursor">
+    <svg viewBox="0 0 24 24" fill="none">
+      <path d="M5 3 L21 12 L13 14 L11 22 Z" fill="white" stroke="black" stroke-width="1.2" stroke-linejoin="round"/>
+    </svg>
+  </div>
+
+  <!-- HUD -->
+  <div class="hud">
+    <button id="replayBtn" title="Replay">↻</button>
+    <button id="soundBtn" title="Toggle sound">🔇</button>
+  </div>
+
+  <!-- Timeline + timestamp + caption -->
+  <div class="timestamp" id="timestamp">00:00 / 00:55</div>
+  <div class="caption" id="caption">Caption</div>
+  <div class="progress-timeline"><div id="timelineBar"></div></div>
+
+  <!-- Intro overlay -->
+  <div class="intro" id="intro">
+    <div class="intro-content">
+      <div class="logo">BORIS AI Agent</div>
+      <div class="sub">See how researchers segment wildlife footage in seconds</div>
+      <div class="loader"><div></div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* =================================================================
+   MARKETING VIDEO — auto-driven demo of the YOLOE web platform.
+   Loops every 55 seconds. No real user interaction required.
+   ================================================================= */
+(() => {
+  const TOTAL = 55;            // total loop duration in seconds
+  const cursor     = document.getElementById('cursor');
+  const filebox    = document.getElementById('filebox');
+  const fileboxTxt = document.getElementById('fileboxText');
+  const animalIn   = document.getElementById('animalInput');
+  const runBtn     = document.getElementById('runBtn');
+  const statusEl   = document.getElementById('status');
+  const progress   = document.getElementById('progressBar');
+  const progressF  = document.getElementById('progressFill');
+  const stats      = document.getElementById('statsPanel');
+  const totalF     = document.getElementById('totalFrames');
+  const detectedF  = document.getElementById('detectedFrames');
+  const origVid    = document.getElementById('origVideo');
+  const segPrev    = document.getElementById('segPreview');
+  const segVid     = document.getElementById('segVideo');
+  const videoPh    = document.getElementById('videoPlaceholder');
+  const results    = document.getElementById('results');
+  const intro      = document.getElementById('intro');
+  const timestamp  = document.getElementById('timestamp');
+  const caption    = document.getElementById('caption');
+  const timeline   = document.getElementById('timelineBar');
+  const replayBtn  = document.getElementById('replayBtn');
+  const soundBtn   = document.getElementById('soundBtn');
+
+  /* -------- coordinates are normalized 0-1 inside .window -------- */
+  const win = () => document.getElementById('window').getBoundingClientRect();
+
+  function moveCursor(nx, ny) {
+    const r = win();
+    cursor.style.transform = `translate(${r.left + nx * r.width}px, ${r.top + ny * r.height}px)`;
+  }
+
+  function click() {
+    cursor.classList.add('click');
+    const r = cursor.getBoundingClientRect();
+    const wrap = document.getElementById('window');
+    const ripple = document.createElement('div');
+    ripple.className = 'ripple';
+    ripple.style.left = (r.left + 11) + 'px';
+    ripple.style.top  = (r.top + 11) + 'px';
+    wrap.appendChild(ripple);
+    setTimeout(() => { ripple.remove(); cursor.classList.remove('click'); }, 700);
+  }
+
+  function showCaption(text) {
+    caption.textContent = text;
+    caption.classList.add('show');
+  }
+  function hideCaption() { caption.classList.remove('show'); }
+
+  function setStatus(html) { statusEl.innerHTML = html; }
+  function setResults(html) { results.innerHTML = html; }
+
+  function resetState() {
+    filebox.classList.remove('loaded');
+    fileboxTxt.innerHTML = 'Drop video here or click to browse';
+    animalIn.classList.remove('active');
+    runBtn.classList.remove('pressed');
+    progress.classList.remove('run');
+    progressF.style.width = '0%';
+    stats.classList.remove('show');
+    totalF.textContent = '0';
+    detectedF.textContent = '0';
+    segPrev.classList.remove('show');
+    videoPh.style.display = 'grid';
+    setResults('Results will appear here after processing...');
+    setStatus('Ready to process video');
+  }
+
+  /* -------- step-based timeline -------- */
+  const steps = [
+    { t: 0.5,  fn: () => { intro.classList.add('hide'); } },
+    { t: 1.0,  fn: () => { moveCursor(0.18, 0.62); showCaption('Step 1 — Upload a wildlife video'); } },
+    { t: 3.0,  fn: () => { click(); filebox.classList.add('loaded'); fileboxTxt.innerHTML = '✅ <span class="filename">lion1.mp4</span> · 61.7 MB'; videoPh.style.display = 'none'; origVid.play().catch(()=>{}); setStatus('✅ Video loaded: <strong>lion1.mp4</strong> (61.7 MB)'); hideCaption(); } },
+    { t: 4.0,  fn: () => { moveCursor(0.18, 0.78); showCaption('Step 2 — Tell the AI which animal to find'); } },
+    { t: 5.0,  fn: () => { click(); animalIn.classList.add('active'); typeText(animalIn, 'lion', 700); } },
+    { t: 6.2,  fn: () => { hideCaption(); } },
+    { t: 6.5,  fn: () => { moveCursor(0.18, 0.88); showCaption('Step 3 — Click to run YOLOE segmentation'); } },
+    { t: 7.5,  fn: () => { click(); runBtn.classList.add('pressed'); progress.classList.add('run'); setStatus('🚀 Starting segmentation for <strong>lion</strong>...<br>Processing video: lion1.mp4<br>📤 Uploading video...'); hideCaption(); } },
+    { t: 8.5,  fn: () => { runBtn.classList.remove('pressed'); setStatus('🚀 Starting segmentation for <strong>lion</strong>...<br>Processing video: lion1.mp4<br>🧠 Running YOLOE-26L...'); } },
+    { t: 9.5,  fn: () => { progressF.style.width = '20%'; setStatus('🧠 YOLOE is analyzing frames...<br><span class="warn">▸ Frame 124/600</span>'); } },
+    { t: 11.5, fn: () => { progressF.style.width = '40%'; setStatus('🧠 YOLOE is analyzing frames...<br><span class="warn">▸ Frame 248/600</span>'); } },
+    { t: 13.5, fn: () => { progressF.style.width = '60%'; setStatus('🧠 YOLOE is analyzing frames...<br><span class="warn">▸ Frame 372/600</span>'); } },
+    { t: 15.5, fn: () => { progressF.style.width = '80%'; setStatus('🧠 YOLOE is analyzing frames...<br><span class="warn">▸ Frame 496/600</span>'); } },
+    { t: 17.5, fn: () => { progressF.style.width = '100%'; setStatus('🧠 Finalizing masks &amp; writing output video...'); } },
+    { t: 19.0, fn: () => { setStatus('<span class="ok">✅ Segmentation complete!</span>'); setResults('<span class="ok">✓ Video processed successfully</span>\n<span class="acc">▸ Model:</span>  YOLOE-26L\n<span class="acc">▸ Target:</span>  lion\n<span class="acc">▸ Frames:</span>  600 / 600\n<span class="acc">▸ Detected:</span> 487 frames\n<span class="acc">▸ Avg conf:</span>  0.91\n<span class="acc">▸ Output:</span>  segmented_video/segmented_lion1.mp4\n<span class="ok">✓ Saved to disk</span>'); stats.classList.add('show'); totalF.textContent = '600'; detectedF.textContent = '487'; } },
+    { t: 20.5, fn: () => { showCaption('Results update in real time'); } },
+    { t: 22.5, fn: () => { segPrev.classList.add('show'); segVid.play().catch(()=>{}); moveCursor(0.62, 0.62); hideCaption(); } },
+    { t: 24.5, fn: () => { moveCursor(0.62, 0.85); showCaption('Click play to watch the segmented output'); } },
+    { t: 26.0, fn: () => { click(); hideCaption(); } },
+    { t: 28.0, fn: () => { moveCursor(0.05, 0.10); showCaption('Try it with any animal: panda, lion, rabbit, elephant…'); } },
+    { t: 30.5, fn: () => { hideCaption(); moveCursor(0.5, 0.5); } },
+    { t: 31.0, fn: () => { /* loop preview */ segPrev.classList.remove('show'); videoPh.style.display = 'none'; } },
+    { t: 31.5, fn: () => { /* show 2nd quick demo */ filebox.classList.remove('loaded'); fileboxTxt.innerHTML = 'Drop video here or click to browse'; videoPh.style.display = 'grid'; origVid.pause(); setStatus('Ready to process video'); setResults('Results will appear here after processing...'); progressF.style.width = '0%'; stats.classList.remove('show'); totalF.textContent = '0'; detectedF.textContent = '0'; moveCursor(0.18, 0.62); showCaption('Another example — segmenting a panda'); } },
+    { t: 33.0, fn: () => { click(); filebox.classList.add('loaded'); fileboxTxt.innerHTML = '✅ <span class="filename">panda.mp4</span> · 4.2 MB'; videoPh.style.display = 'none'; origVid.play().catch(()=>{}); setStatus('✅ Video loaded: <strong>panda.mp4</strong> (4.2 MB)'); hideCaption(); } },
+    { t: 34.0, fn: () => { moveCursor(0.18, 0.78); } },
+    { t: 34.5, fn: () => { click(); animalIn.classList.add('active'); typeText(animalIn, 'panda', 500); } },
+    { t: 35.5, fn: () => { moveCursor(0.18, 0.88); showCaption('Same flow, different species'); } },
+    { t: 36.5, fn: () => { click(); runBtn.classList.add('pressed'); progress.classList.add('run'); setStatus('🚀 Starting segmentation for <strong>panda</strong>...<br>Processing video: panda.mp4<br>🧠 Running YOLOE-26L...'); hideCaption(); } },
+    { t: 37.5, fn: () => { runBtn.classList.remove('pressed'); progressF.style.width = '50%'; setStatus('🧠 YOLOE is analyzing frames...<br><span class="warn">▸ Frame 90/180</span>'); } },
+    { t: 39.0, fn: () => { progressF.style.width = '100%'; setStatus('<span class="ok">✅ Segmentation complete!</span>'); setResults('<span class="ok">✓ Video processed successfully</span>\n<span class="acc">▸ Model:</span>  YOLOE-26L\n<span class="acc">▸ Target:</span>  panda\n<span class="acc">▸ Frames:</span>  180 / 180\n<span class="acc">▸ Detected:</span> 172 frames\n<span class="acc">▸ Avg conf:</span>  0.94'); stats.classList.add('show'); totalF.textContent = '180'; detectedF.textContent = '172'; } },
+    { t: 40.5, fn: () => { segPrev.classList.add('show'); segVid.play().catch(()=>{}); showCaption('Pixel-perfect masks on every frame'); } },
+    { t: 43.0, fn: () => { hideCaption(); moveCursor(0.5, 0.05); } },
+    { t: 43.5, fn: () => { showCaption('Get started in seconds — no training required'); } },
+    { t: 46.0, fn: () => { hideCaption(); } },
+    { t: 46.5, fn: () => { /* brand pulse */ document.querySelector('.app-header h1').style.filter = 'drop-shadow(0 0 20px rgba(0, 212, 255, 0.8))'; } },
+    { t: 47.5, fn: () => { document.querySelector('.app-header h1').style.filter = ''; } },
+    { t: 48.0, fn: () => { moveCursor(0.5, 0.5); showCaption('BORIS AI Agent — open-source computer vision for behavioral research'); } },
+    { t: 52.0, fn: () => { hideCaption(); } },
+    { t: 53.5, fn: () => { /* fade everything to restart */ document.querySelector('.window').style.transition = 'opacity 1s'; document.querySelector('.window').style.opacity = '0.05'; } },
+    { t: 54.5, fn: () => { resetState(); document.querySelector('.window').style.opacity = '1'; intro.classList.remove('hide'); /* loop */ } }
+  ];
+
+  function typeText(input, text, duration) {
+    let i = 0;
+    input.value = '';
+    const step = duration / text.length;
+    const id = setInterval(() => {
+      i++;
+      input.value = text.slice(0, i);
+      if (i >= text.length) clearInterval(id);
+    }, step);
+  }
+
+  /* -------- timeline driver -------- */
+  let startTime = null;
+  let executed = new Set();
+  let raf = null;
+
+  function tick(now) {
+    if (startTime === null) startTime = now;
+    const elapsed = (now - startTime) / 1000;
+    const cycleT = elapsed % TOTAL;
+
+    // timeline bar
+    timeline.style.width = ((cycleT / TOTAL) * 100) + '%';
+
+    // timestamp mm:ss
+    const cur = Math.floor(cycleT);
+    timestamp.textContent = `00:${String(cur).padStart(2, '0')} / 00:${TOTAL}`;
+
+    for (let i = 0; i < steps.length; i++) {
+      if (cycleT >= steps[i].t && !executed.has(i)) {
+        executed.add(i);
+        steps[i].fn();
+      }
+    }
+
+    // if we just wrapped around, reset the executed set
+    if (cycleT < 0.5) {
+      executed = new Set();
+    }
+
+    raf = requestAnimationFrame(tick);
+  }
+
+  function start() {
+    cancelAnimationFrame(raf);
+    startTime = null;
+    executed = new Set();
+    resetState();
+    intro.classList.remove('hide');
+    raf = requestAnimationFrame(tick);
+  }
+
+  replayBtn.addEventListener('click', start);
+
+  let soundOn = false;
+  soundBtn.addEventListener('click', () => {
+    soundOn = !soundOn;
+    [origVid, segVid].forEach(v => v.muted = !soundOn);
+    soundBtn.textContent = soundOn ? '🔊' : '🔇';
+  });
+
+  // Make cursor clickable regions feel more "real"
+  runBtn.addEventListener('mouseenter', () => runBtn.style.boxShadow = '0 5px 20px rgba(0, 212, 255, 0.4)');
+  runBtn.addEventListener('mouseleave', () => runBtn.style.boxShadow = '');
+
+  start();
+})();
+</script>
+</body>
+</html>

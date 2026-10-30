@@ -1015,6 +1015,12 @@ def serve_video(filename):
     return send_from_directory(str(RESULTS_DIR), filename)
 
 
+@app.route("/pages/" + chr(60) + "filename" + chr(62))
+def serve_page(filename):
+    """Serve standalone HTML pages from BORIS_ai_agent."""
+    return send_from_directory(str(BORIS_AI_AGENT_DIR), filename)
+
+
 if __name__ == "__main__":
     print("=" * 60)
     print("🐾 Combined Animal Detection App")

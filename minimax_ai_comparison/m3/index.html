@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Bouncing Ball</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: radial-gradient(circle at 50% 0%, #1b2436, #0b0f17 70%);
+    color: #e6edf6;
+  }
+  h1 {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+  .stage {
+    position: relative;
+    width: min(640px, 92vw);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    background: #0e1420;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    align-items: center;
+    font-size: 0.85rem;
+    color: #9fb0c6;
+  }
+  button {
+    padding: 8px 16px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 999px;
+    background: #1c2636;
+    color: #e6edf6;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: background 0.15s ease, transform 0.1s ease;
+  }
+  button:hover { background: #27354a; }
+  button:active { transform: translateY(1px); }
+  label { display: inline-flex; align-items: center; gap: 6px; }
+  input[type="range"] { width: 110px; accent-color: #4f9cf9; }
+  .stats { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+  <h1>Bouncing Ball</h1>
+
+  <div class="stage">
+    <canvas id="ballCanvas" width="640" height="400"></canvas>
+  </div>
+
+  <div class="controls">
+    <button id="toggleBtn">Pause</button>
+    <button id="resetBtn">Reset</button>
+    <label>Gravity
+      <input type="range" id="gravity" min="0" max="2000" step="25" value="900" />
+    </label>
+    <label>Speed
+      <input type="range" id="speed" min="-900" max="900" step="25" value="260" />
+    </label>
+    <span class="stats" id="stats">bounces: 0</span>
+  </div>
+
+<script>
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("ballCanvas");
+  const ctx = canvas.getContext("2d");
+  const statsEl = document.getElementById("stats");
+  const gravityInput = document.getElementById("gravity");
+  const speedInput = document.getElementById("speed");
+  const toggleBtn = document.getElementById("toggleBtn");
+  const resetBtn = document.getElementById("resetBtn");
+
+  const ball = {
+    x: 320,
+    y: 80,
+    vx: 260,
+    vy: 0,
+    r: 22,
+    color: "#4f9cf9"
+  };
+
+  const trail = [];
+  const TRAIL_MAX = 24;
+  let gravity = Number(gravityInput.value);
+  let bounces = 0;
+  let running = true;
+  let last = performance.now();
+
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = Math.round(rect.width * dpr);
+    canvas.height = Math.round(rect.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  function reset() {
+    ball.x = canvas.width / (window.devicePixelRatio || 1) / 2;
+    ball.y = 80;
+    ball.vx = Number(speedInput.value);
+    ball.vy = 0;
+    trail.length = 0;
+    bounces = 0;
+    statsEl.textContent = "bounces: 0";
+  }
+  resetBtn.addEventListener("click", reset);
+
+  toggleBtn.addEventListener("click", () => {
+    running = !running;
+    toggleBtn.textContent = running ? "Pause" : "Play";
+  });
+
+  gravityInput.addEventListener("input", () => { gravity = Number(gravityInput.value); });
+  speedInput.addEventListener("input", reset);
+  canvas.addEventListener("click", () => {
+    // Kick the ball upward on click.
+    ball.vy = -Math.max(200, Math.abs(ball.vy) * 0.6);
+  });
+
+  function update(dt) {
+    const w = canvas.width / (window.devicePixelRatio || 1);
+    const h = canvas.height / (window.devicePixelRatio || 1);
+
+    ball.vy += gravity * dt;
+    ball.x += ball.vx * dt;
+    ball.y += ball.vy * dt;
+
+    if (ball.x - ball.r < 0) { ball.x = ball.r; ball.vx = Math.abs(ball.vx); }
+    if (ball.x + ball.r > w) { ball.x = w - ball.r; ball.vx = -Math.abs(ball.vx); }
+
+    if (ball.y + ball.r > h) {
+      ball.y = h - ball.r;
+      const impact = ball.vy;
+      // Restitution < 1 so bounces lose energy, with a small floor.
+      ball.vy = -Math.abs(ball.vy) * 0.82;
+      if (Math.abs(ball.vy) < 60) ball.vy = 0;
+      // Only count a bounce on the frame the ball was actually falling.
+      if (impact > 0) {
+        bounces++;
+        statsEl.textContent = `bounces: ${bounces}`;
+      }
+    }
+    if (ball.y - ball.r < 0) { ball.y = ball.r; ball.vy = Math.abs(ball.vy); }
+
+    trail.push({ x: ball.x, y: ball.y });
+    if (trail.length > TRAIL_MAX) trail.shift();
+  }
+
+  function draw() {
+    const w = canvas.width / (window.devicePixelRatio || 1);
+    const h = canvas.height / (window.devicePixelRatio || 1);
+    ctx.clearRect(0, 0, w, h);
+
+    // floor
+    ctx.strokeStyle = "rgba(255,255,255,0.14)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, h - 1);
+    ctx.lineTo(w, h - 1);
+    ctx.stroke();
+
+    // trail
+    trail.forEach((p, i) => {
+      const t = i / trail.length;
+      ctx.beginPath();
+      ctx.fillStyle = `rgba(79,156,249,${0.06 + t * 0.22})`;
+      ctx.arc(p.x, p.y, ball.r * (0.25 + t * 0.6), 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // ball
+    const grad = ctx.createRadialGradient(
+      ball.x - ball.r / 3, ball.y - ball.r / 3, ball.r / 6,
+      ball.x, ball.y, ball.r
+    );
+    grad.addColorStop(0, "#bcdcff");
+    grad.addColorStop(1, ball.color);
+    ctx.beginPath();
+    ctx.fillStyle = grad;
+    ctx.shadowColor = "rgba(79,156,249,0.55)";
+    ctx.shadowBlur = 18;
+    ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  function frame(now) {
+    const dt = Math.min((now - last) / 1000, 1 / 30);
+    last = now;
+    if (running) update(dt);
+    draw();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

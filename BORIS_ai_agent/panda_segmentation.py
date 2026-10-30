@@ -3,6 +3,8 @@ from pathlib import Path
 
 from ultralytics import YOLOE
 
+VIDEO_PATH = Path("/paste/your/video/path.mp4")
+
 
 def run_segmentation(video_path: str | Path, output_dir: str | Path, model_path: str | Path, classes: list[str] | None = None):
     root = Path(__file__).resolve().parent
@@ -37,13 +39,15 @@ def run_segmentation(video_path: str | Path, output_dir: str | Path, model_path:
 
 def main():
     parser = argparse.ArgumentParser(description="Run panda segmentation on a video file")
-    parser.add_argument("--video", required=True, help="Path to the input video")
-    parser.add_argument("--output-dir", required=True, help="Directory to store the segmented output")
+    parser.add_argument("--video", default=str(VIDEO_PATH), help="Path to the input video")
+    parser.add_argument("--output-dir", help="Directory to store the segmented output")
     parser.add_argument("--model", default=str(Path(__file__).resolve().parent / "yoloe-26l-seg.pt"), help="Path to the YOLOE model")
     parser.add_argument("--classes", nargs="*", default=["panda"], help="Class names to detect")
     args = parser.parse_args()
 
-    run_segmentation(args.video, args.output_dir, args.model, args.classes)
+    video_path = Path(args.video).expanduser()
+    output_dir = Path(args.output_dir).expanduser() if args.output_dir else video_path.parent / "segmented_video"
+    run_segmentation(video_path, output_dir, args.model, args.classes)
 
 
 if __name__ == "__main__":

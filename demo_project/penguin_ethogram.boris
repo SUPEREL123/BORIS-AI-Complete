@@ -1,0 +1,224 @@
+{
+  "time_format": "hh:mm:ss",
+  "project_date": "2026-10-02",
+  "project_name": "Penguin ethogram demo",
+  "project_description": "Demo project: a synthetic 60s video of one penguin with on-screen behaviour labels (forage / rest / vocalize). Two subjects, one observation. Used to demonstrate the BORIS project workflow.",
+  "project_format_version": "7.0",
+  "subjects_conf": {
+    "0": {
+      "key": "1",
+      "name": "P01",
+      "description": "Adult female, ID band"
+    },
+    "1": {
+      "key": "2",
+      "name": "P02",
+      "description": "Adult male, ID band"
+    }
+  },
+  "behaviors_conf": {
+    "0": {
+      "key": "f",
+      "code": "forage",
+      "type": "State event",
+      "description": "Active swimming, pecking at substrate, head below horizontal",
+      "color": "#32CD32",
+      "category": "",
+      "modifiers": "",
+      "excluded": false
+    },
+    "1": {
+      "key": "r",
+      "code": "rest",
+      "type": "State event",
+      "description": "Stationary, eyes open, head upright",
+      "color": "#FFA500",
+      "category": "",
+      "modifiers": "",
+      "excluded": false
+    },
+    "2": {
+      "key": "v",
+      "code": "vocalize",
+      "type": "Point event",
+      "description": "Any audible call",
+      "color": "#DC143C",
+      "category": "",
+      "modifiers": "",
+      "excluded": false
+    },
+    "3": {
+      "key": "a",
+      "code": "aggression",
+      "type": "Point event",
+      "description": "Chase, peck, or flipper-strike another bird",
+      "color": "#8B0000",
+      "category": "",
+      "modifiers": "",
+      "excluded": false
+    },
+    "4": {
+      "key": "p",
+      "code": "preen",
+      "type": "State event",
+      "description": "Bill on own feathers",
+      "color": "#1E90FF",
+      "category": "",
+      "modifiers": "",
+      "excluded": false
+    }
+  },
+  "observations": {
+    "2026-10-02_tankA_demo": {
+      "type": "MEDIA",
+      "description": "Single 60s demo clip, labelled in the video itself",
+      "file": {
+        "1": [
+          "media/penguin_demo.mp4"
+        ]
+      },
+      "media_info": {
+        "length": {
+          "media/penguin_demo.mp4": 60.0
+        },
+        "fps": {
+          "media/penguin_demo.mp4": 25.0
+        },
+        "hasAudio": {
+          "media/penguin_demo.mp4": false
+        },
+        "hasVideo": {
+          "media/penguin_demo.mp4": true
+        }
+      },
+      "time offset": 0.0,
+      "events": [
+        [
+          0.0,
+          "P01",
+          "forage",
+          "",
+          "",
+          0
+        ],
+        [
+          15.0,
+          "P01",
+          "forage",
+          "",
+          "",
+          375
+        ],
+        [
+          15.0,
+          "P01",
+          "rest",
+          "",
+          "",
+          375
+        ],
+        [
+          30.0,
+          "P01",
+          "rest",
+          "",
+          "",
+          750
+        ],
+        [
+          18.0,
+          "P02",
+          "rest",
+          "",
+          "",
+          450
+        ],
+        [
+          28.0,
+          "P02",
+          "rest",
+          "",
+          "",
+          700
+        ],
+        [
+          30.0,
+          "P01",
+          "forage",
+          "",
+          "",
+          750
+        ],
+        [
+          45.0,
+          "P01",
+          "forage",
+          "",
+          "",
+          1125
+        ],
+        [
+          47.2,
+          "P01",
+          "vocalize",
+          "",
+          "loud call",
+          1180
+        ],
+        [
+          50.5,
+          "P01",
+          "vocalize",
+          "",
+          "",
+          1262
+        ],
+        [
+          53.8,
+          "P01",
+          "vocalize",
+          "",
+          "soft trill",
+          1345
+        ],
+        [
+          55.0,
+          "P01",
+          "rest",
+          "",
+          "",
+          1375
+        ],
+        [
+          60.0,
+          "P01",
+          "rest",
+          "",
+          "",
+          1500
+        ]
+      ]
+    }
+  },
+  "behavioral_categories": [],
+  "behavioral_categories_config": {},
+  "independent_variables": {
+    "sex": {
+      "label": "Sex",
+      "description": "Biological sex of the focal subject",
+      "type": "text",
+      "default value": "",
+      "possible values": "M;F"
+    },
+    "season": {
+      "label": "Season",
+      "description": "Breeding vs non-breeding",
+      "type": "text",
+      "default value": "non-breeding",
+      "possible values": "breeding;non-breeding"
+    }
+  },
+  "coding_map": {},
+  "behaviors_coding_map": [],
+  "converters": {}
+}

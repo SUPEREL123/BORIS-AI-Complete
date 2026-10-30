@@ -1,0 +1,5 @@
+Some issues were found in the project
+
+Observation: dolphin
+The behavior forage  is not PAIRED for subject "No focal subject" at 00:00:01.500
+The behavior forage  is not PAIRED for subject "Coco" at 00:00:02.000

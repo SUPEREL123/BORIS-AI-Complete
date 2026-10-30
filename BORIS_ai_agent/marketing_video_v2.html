@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BORIS AI Agent — Live Demo Reel</title>
+<style>
+  :root {
+    --bg-0: #0a0e1a;
+    --bg-1: #111827;
+    --accent: #6366f1;
+    --accent-2: #ec4899;
+    --accent-3: #10b981;
+    --accent-4: #f59e0b;
+    --text-1: #f9fafb;
+    --text-2: #9ca3af;
+    --text-3: #6b7280;
+    --card: rgba(255, 255, 255, 0.05);
+    --border: rgba(255, 255, 255, 0.1);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    color: var(--text-1);
+    background:
+      radial-gradient(ellipse at top left, rgba(99, 102, 241, 0.15), transparent 50%),
+      radial-gradient(ellipse at bottom right, rgba(236, 72, 153, 0.1), transparent 50%),
+      linear-gradient(135deg, var(--bg-0), var(--bg-1));
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    position: relative;
+  }
+  body::before {
+    content: "";
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(99, 102, 241, 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(99, 102, 241, 0.05) 1px, transparent 1px);
+    background-size: 40px 40px;
+    z-index: -1;
+    animation: gridMove 20s linear infinite;
+  }
+  @keyframes gridMove {
+    from { background-position: 0 0; }
+    to { background-position: 40px 40px; }
+  }
+  .orb {
+    position: fixed;
+    border-radius: 50%;
+    filter: blur(80px);
+    opacity: 0.4;
+    z-index: -1;
+    animation: float 15s ease-in-out infinite;
+  }
+  .orb-1 { width: 400px; height: 400px; background: var(--accent); top: -100px; left: -100px; }
+  .orb-2 { width: 300px; height: 300px; background: var(--accent-2); bottom: -50px; right: -50px; animation-delay: -5s; }
+  @keyframes float {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    50% { transform: translate(50px, -30px) scale(1.1); }
+  }
+  .browser {
+    width: min(1280px, 95vw);
+    height: min(800px, 88vh);
+    background: rgba(17, 24, 39, 0.85);
+    backdrop-filter: blur(20px);
+    border-radius: 16px;
+    border: 1px solid var(--border);
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+  .titlebar {
+    height: 44px;
+    background: rgba(0, 0, 0, 0.3);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  .traffic { display: flex; gap: 8px; }
+  .traffic span { width: 12px; height: 12px; border-radius: 50%; }
+  .traffic .r { background: #ef4444; }
+  .traffic .y { background: #f59e0b; }
+  .traffic .g { background: #10b981; }
+  .urlbar {
+    flex: 1;
+    background: rgba(0, 0, 0, 0.4);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    padding: 0 14px;
+    color: var(--text-2);
+    font-size: 13px;
+    font-family: 'SF Mono', Menlo, monospace;
+    gap: 8px;
+  }
+  .urlbar::before { content: "🔒"; font-size: 11px; }
+  .urlbar .live {
+    margin-left: auto;
+    display: flex; align-items: center; gap: 6px;
+    color: var(--accent-3);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .urlbar .live::before {
+    content: "";
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--accent-3);
+    box-shadow: 0 0 8px var(--accent-3);
+    animation: pulse 1.5s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+  .app { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  .app-header {
+    padding: 24px 32px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .app-header h1 {
+    font-size: 1.5rem;
+    font-weight: 700;
+    background: linear-gradient(90deg, #fff, var(--accent));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .app-header .badge {
+    padding: 4px 12px;
+    background: rgba(99, 102, 241, 0.15);
+    border: 1px solid rgba(99, 102, 241, 0.3);
+    border-radius: 999px;
+    font-size: 11px;
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .main {
+    display: grid;
+    grid-template-columns: 360px 1fr;
+    gap: 20px;
+    padding: 20px 32px 32px;
+    flex: 1;
+    min-height: 0;
+  }
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .panel-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-2);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+  }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label { font-size: 12px; color: var(--text-2); font-weight: 500; }
+  .input {
+    width: 100%;
+    padding: 10px 14px;
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text-1);
+    font-size: 14px;
+    font-family: inherit;
+    transition: all 0.2s;
+  }
+  .input.focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
+  }
+  .filebox {
+    padding: 24px 16px;
+    background: rgba(0, 0, 0, 0.3);
+    border: 2px dashed var(--border);
+    border-radius: 8px;
+    text-align: center;
+    color: var(--text-2);
+    font-size: 13px;
+    transition: all 0.3s;
+  }
+  .filebox.loaded {
+    border-style: solid;
+    border-color: var(--accent-3);
+    background: rgba(16, 185, 129, 0.08);
+    color: var(--accent-3);
+  }
+  .filebox .icon { font-size: 24px; margin-bottom: 8px; display: block; }
+  .filebox .filename { font-weight: 600; }
+  .btn {
+    width: 100%;
+    padding: 12px;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    color: white;
+    border: none;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    margin-top: auto;
+  }
+  .btn:hover { transform: translateY(-1px); box-shadow: 0 10px 20px -5px rgba(99, 102, 241, 0.4); }
+  .btn.pressed { transform: scale(0.98); }
+  .status {
+    padding: 12px;
+    background: rgba(0, 0, 0, 0.3);
+    border-left: 3px solid var(--accent);
+    border-radius: 0 8px 8px 0;
+    font-size: 12px;
+    color: var(--text-2);
+    font-family: 'SF Mono', Menlo, monospace;
+    line-height: 1.6;
+    min-height: 60px;
+  }
+  .status .ok { color: var(--accent-3); font-weight: 600; }
+  .status .warn { color: var(--accent-4); }
+  .progress {
+    height: 4px;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 2px;
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .progress.run { opacity: 1; }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    width: 0%;
+    transition: width 0.3s;
+  }
+  .right { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
+  .video-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .video-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .video-card-title {
+    font-size: 13px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .video-card-title::before {
+    content: "";
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--accent-3);
+    box-shadow: 0 0 8px var(--accent-3);
+  }
+  .video-card-tag {
+    font-size: 10px;
+    padding: 2px 8px;
+    background: rgba(156, 163, 175, 0.15);
+    color: var(--text-2);
+    border-radius: 4px;
+    font-weight: 600;
+  }
+  .video-frame {
+    flex: 1;
+    background: #000;
+    border-radius: 8px;
+    overflow: hidden;
+    position: relative;
+    min-height: 0;
+  }
+  .video-frame video { width: 100%; height: 100%; object-fit: cover; }
+  .video-frame .placeholder {
+    position: absolute; inset: 0;
+    display: grid; place-items: center;
+    color: var(--text-3);
+    font-size: 14px;
+  }
+  .detection-box {
+    position: absolute;
+    border: 2px solid var(--accent-3);
+    border-radius: 4px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .detection-box.show { opacity: 1; }
+  .detection-box .label {
+    position: absolute;
+    top: -22px; left: 0;
+    background: var(--accent-3);
+    color: #000;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    opacity: 0;
+    transition: opacity 0.4s;
+  }
+  .stats.show { opacity: 1; }
+  .stat {
+    background: var(--card);
+    border: 1px solid var(--border);
+    padding: 12px;
+    border-radius: 8px;
+    text-align: center;
+  }
+  .stat .v { font-size: 1.5rem; font-weight: 700; color: var(--accent); }
+  .stat .l {
+    font-size: 10px;
+    color: var(--text-2);
+    margin-top: 2px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .cursor {
+    position: absolute;
+    width: 20px; height: 20px;
+    pointer-events: none;
+    z-index: 9999;
+    transition: transform 0.5s cubic-bezier(0.34, 1.2, 0.5, 1);
+    will-change: transform;
+  }
+  .cursor svg {
+    width: 100%; height: 100%;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5));
+  }
+  .cursor.click::after {
+    content: '';
+    position: absolute;
+    top: -10px; left: -10px;
+    width: 40px; height: 40px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(99, 102, 241, 0.6), transparent 70%);
+    animation: clickPulse 0.6s ease-out forwards;
+  }
+  @keyframes clickPulse {
+    to { transform: scale(2); opacity: 0; }
+  }
+  .ripple {
+    position: absolute;
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    border: 2px solid var(--accent);
+    pointer-events: none;
+    z-index: 9998;
+    transform: translate(-50%, -50%) scale(0);
+    animation: rippleFx 0.6s ease-out forwards;
+  }
+  @keyframes rippleFx {
+    to { transform: translate(-50%, -50%) scale(4); opacity: 0; }
+  }
+  .caption {
+    position: absolute;
+    bottom: 60px; left: 50%;
+    transform: translateX(-50%) translateY(10px);
+    background: rgba(0, 0, 0, 0.85);
+    color: white;
+    padding: 10px 24px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 500;
+    backdrop-filter: blur(10px);
+    opacity: 0;
+    transition: all 0.3s;
+    z-index: 100;
+    border: 1px solid var(--border);
+  }
+  .caption.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .timeline {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 3px;
+    background: rgba(255, 255, 255, 0.05);
+    z-index: 50;
+  }
+  .timeline-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    width: 0%;
+    transition: width 0.1s linear;
+  }
+  .timestamp {
+    position: absolute;
+    top: 56px; right: 32px;
+    background: rgba(0, 0, 0, 0.6);
+    color: var(--text-2);
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-family: 'SF Mono', Menlo, monospace;
+    z-index: 50;
+  }
+  .timestamp::before {
+    content: "●";
+    color: var(--accent-2);
+    margin-right: 6px;
+    animation: blink 1s infinite;
+  }
+  @keyframes blink { 50% { opacity: 0.3; } }
+  .intro {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, var(--bg-0), var(--bg-1));
+    display: grid;
+    place-items: center;
+    z-index: 10000;
+    transition: opacity 0.5s;
+  }
+  .intro.hide { opacity: 0; pointer-events: none; }
+  .intro-content { text-align: center; }
+  .intro-logo {
+    font-size: 3rem;
+    font-weight: 800;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    margin-bottom: 12px;
+  }
+  .intro-sub {
+    color: var(--text-2);
+    font-size: 14px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    margin-bottom: 32px;
+  }
+  .intro-loader {
+    width: 200px; height: 2px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 1px;
+    overflow: hidden;
+    margin: 0 auto;
+  }
+  .intro-loader div {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    width: 0;
+    animation: loadbar 2s ease-out forwards;
+  }
+  @keyframes loadbar { to { width: 100%; } }
+  .start-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(10, 14, 26, 0.9);
+    backdrop-filter: blur(8px);
+    display: grid;
+    place-items: center;
+    z-index: 20000;
+    cursor: pointer;
+  }
+  .start-overlay.hide { display: none; }
+  .start-btn {
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    color: white;
+    font-weight: 700;
+    font-size: 1.1rem;
+    padding: 18px 36px;
+    border-radius: 12px;
+    box-shadow: 0 20px 40px -10px rgba(99, 102, 241, 0.5);
+    text-align: center;
+    animation: pulseBtn 2s ease-in-out infinite;
+  }
+  .start-btn small {
+    display: block;
+    font-size: 0.7rem;
+    margin-top: 4px;
+    opacity: 0.8;
+    font-weight: 400;
+  }
+  @keyframes pulseBtn {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.03); }
+  }
+  .hud {
+    position: absolute;
+    bottom: 16px; right: 16px;
+    display: flex;
+    gap: 8px;
+    z-index: 60;
+  }
+  .hud button {
+    background: rgba(0, 0, 0, 0.6);
+    border: 1px solid var(--border);
+    color: var(--text-1);
+    width: 32px; height: 32px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    backdrop-filter: blur(8px);
+    transition: all 0.2s;
+  }
+  .hud button:hover {
+    background: rgba(99, 102, 241, 0.2);
+    border-color: var(--accent);
+  }
+</style>
+</head>
+<body>
+
+<div class="orb orb-1"></div>
+<div class="orb orb-2"></div>
+
+<div class="browser" id="browser">
+  <div class="titlebar">
+    <div class="traffic"><span class="r"></span><span class="y"></span><span class="g"></span></div>
+    <div class="urlbar">
+      localhost:5004
+      <span class="live">LIVE</span>
+    </div>
+  </div>
+
+  <div class="app">
+    <div class="app-header">
+      <h1>🐾 Animal Detection Platform</h1>
+      <span class="badge">YOLOE-26L · v4.2</span>
+    </div>
+
+    <div class="main">
+      <div class="panel">
+        <div class="panel-title">Configuration</div>
+
+        <div class="field">
+          <label>Video File</label>
+          <div class="filebox" id="filebox">
+            <span class="icon">📁</span>
+            <span id="fileboxText">Drop video here</span>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Target Species</label>
+          <input class="input" id="animalInput" type="text" value="" placeholder="e.g. panda, lion..." readonly />
+        </div>
+
+        <div class="field">
+          <label>Confidence Threshold</label>
+          <input class="input" id="confInput" type="text" value="0.5" readonly />
+        </div>
+
+        <button class="btn" id="runBtn">▶ Run Detection</button>
+
+        <div class="status" id="status">Ready · awaiting input</div>
+        <div class="progress" id="progressBar"><div class="progress-fill" id="progressFill"></div></div>
+
+        <div class="stats" id="statsPanel">
+          <div class="stat"><div class="v" id="statFrames">0</div><div class="l">Frames</div></div>
+          <div class="stat"><div class="v" id="statDetected">0</div><div class="l">Detected</div></div>
+          <div class="stat"><div class="v" id="statConf">0%</div><div class="l">Avg Conf</div></div>
+          <div class="stat"><div class="v" id="statTime">0s</div><div class="l">Time</div></div>
+        </div>
+      </div>
+
+      <div class="right">
+        <div class="video-card">
+          <div class="video-card-header">
+            <div class="video-card-title">Live Preview</div>
+            <div class="video-card-tag" id="videoTag">IDLE</div>
+          </div>
+          <div class="video-frame" id="videoFrame">
+            <div class="placeholder" id="videoPlaceholder">No video loaded</div>
+            <video id="origVideo" src="segmented_video/lion1_result.mp4" muted loop playsinline></video>
+            <div class="detection-box" id="detBox1" style="top: 30%; left: 25%; width: 50%; height: 45%;">
+              <span class="label">lion 0.94</span>
+            </div>
+            <div class="detection-box" id="detBox2" style="top: 35%; left: 60%; width: 25%; height: 35%;">
+              <span class="label">lion 0.87</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="cursor" id="cursor">
+    <svg viewBox="0 0 24 24" fill="none">
+      <path d="M5 3 L21 12 L13 14 L11 22 Z" fill="#6366f1" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>
+    </svg>
+  </div>
+
+  <div class="hud">
+    <button id="replayBtn" title="Replay">↻</button>
+  </div>
+
+  <div class="timestamp" id="timestamp">00:00 / 00:62</div>
+  <div class="caption" id="caption">Caption</div>
+  <div class="timeline"><div class="timeline-fill" id="timelineFill"></div></div>
+
+  <div class="intro" id="intro">
+    <div class="intro-content">
+      <div class="intro-logo">BORIS AI</div>
+      <div class="intro-sub">Behavioral Computer Vision</div>
+      <div class="intro-loader"><div></div></div>
+    </div>
+  </div>
+</div>
+
+<div class="start-overlay" id="startOverlay">
+  <div class="start-btn">
+    ▶ Start Demo
+    <small>Click to begin</small>
+  </div>
+</div>
+
+<script>
+(() => {
+  const cursor = document.getElementById('cursor');
+  const filebox = document.getElementById('filebox');
+  const fileboxTxt = document.getElementById('fileboxText');
+  const animalIn = document.getElementById('animalInput');
+  const confIn = document.getElementById('confInput');
+  const runBtn = document.getElementById('runBtn');
+  const statusEl = document.getElementById('status');
+  const progress = document.getElementById('progressBar');
+  const progressF = document.getElementById('progressFill');
+  const stats = document.getElementById('statsPanel');
+  const statFrames = document.getElementById('statFrames');
+  const statDetected = document.getElementById('statDetected');
+  const statConf = document.getElementById('statConf');
+  const statTime = document.getElementById('statTime');
+  const origVid = document.getElementById('origVideo');
+  const videoPh = document.getElementById('videoPlaceholder');
+  const videoTag = document.getElementById('videoTag');
+  const detBox1 = document.getElementById('detBox1');
+  const detBox2 = document.getElementById('detBox2');
+  const intro = document.getElementById('intro');
+  const timestamp = document.getElementById('timestamp');
+  const caption = document.getElementById('caption');
+  const timelineFill = document.getElementById('timelineFill');
+  const replayBtn = document.getElementById('replayBtn');
+  const startOverlay = document.getElementById('startOverlay');
+  const browser = document.getElementById('browser');
+
+  function moveCursor(nx, ny) {
+    const r = browser.getBoundingClientRect();
+    cursor.style.transform = `translate(${r.left + nx * r.width}px, ${r.top + ny * r.height}px)`;
+  }
+
+  function click() {
+    cursor.classList.add('click');
+    const r = cursor.getBoundingClientRect();
+    const ripple = document.createElement('div');
+    ripple.className = 'ripple';
+    ripple.style.left = (r.left + 10) + 'px';
+    ripple.style.top = (r.top + 10) + 'px';
+    browser.appendChild(ripple);
+    setTimeout(() => { ripple.remove(); cursor.classList.remove('click'); }, 600);
+  }
+
+  function showCaption(text) { caption.textContent = text; caption.classList.add('show'); }
+  function hideCaption() { caption.classList.remove('show'); }
+  function setStatus(html) { statusEl.innerHTML = html; }
+
+  function resetState() {
+    filebox.classList.remove('loaded');
+    fileboxTxt.innerHTML = 'Drop video here';
+    animalIn.value = '';
+    animalIn.classList.remove('focus');
+    confIn.classList.remove('focus');
+    runBtn.classList.remove('pressed');
+    progress.classList.remove('run');
+    progressF.style.width = '0%';
+    stats.classList.remove('show');
+    statFrames.textContent = '0';
+    statDetected.textContent = '0';
+    statConf.textContent = '0%';
+    statTime.textContent = '0s';
+    detBox1.classList.remove('show');
+    detBox2.classList.remove('show');
+    videoPh.style.display = 'grid';
+    videoTag.textContent = 'IDLE';
+    videoTag.style.background = 'rgba(156, 163, 175, 0.15)';
+    videoTag.style.color = 'var(--text-2)';
+    setStatus('Ready · awaiting input');
+  }
+
+  function typeText(input, text, duration) {
+    let i = 0;
+    input.value = '';
+    const step = duration / text.length;
+    const id = setInterval(() => {
+      i++;
+      input.value = text.slice(0, i);
+      if (i >= text.length) clearInterval(id);
+    }, step);
+  }
+
+  const steps = [
+    { t: 1.5, fn: () => intro.classList.add('hide') },
+    { t: 3.0, fn: () => { moveCursor(0.15, 0.35); showCaption('Step 1 · Upload your video'); } },
+    { t: 5.0, fn: () => {
+        click();
+        filebox.classList.add('loaded');
+        fileboxTxt.innerHTML = '<span class="filename">✓ lion_walking.mp4</span><br><small>12.4 MB</small>';
+        videoPh.style.display = 'none';
+        origVid.play().catch(()=>{});
+        videoTag.textContent = 'LOADED';
+        videoTag.style.background = 'rgba(16, 185, 129, 0.15)';
+        videoTag.style.color = 'var(--accent-3)';
+        setStatus('<span class="ok">✓ Video loaded</span><br>lion_walking.mp4 · 12.4 MB');
+        hideCaption();
+      }
+    },
+    { t: 8.0, fn: () => { moveCursor(0.15, 0.48); showCaption('Step 2 · Specify target species'); } },
+    { t: 10.0, fn: () => {
+        click();
+        animalIn.classList.add('focus');
+        typeText(animalIn, 'lion', 800);
+        hideCaption();
+      }
+    },
+    { t: 13.0, fn: () => { moveCursor(0.15, 0.58); showCaption('Adjust confidence threshold'); } },
+    { t: 15.0, fn: () => {
+        click();
+        confIn.classList.add('focus');
+        typeText(confIn, '0.6', 600);
+        hideCaption();
+      }
+    },
+    { t: 17.0, fn: () => { moveCursor(0.15, 0.68); showCaption('Step 3 · Launch detection'); } },
+    { t: 19.0, fn: () => {
+        click();
+        runBtn.classList.add('pressed');
+        progress.classList.add('run');
+        videoTag.textContent = 'PROCESSING';
+        videoTag.style.background = 'rgba(245, 158, 11, 0.15)';
+        videoTag.style.color = 'var(--accent-4)';
+        setStatus('Initializing YOLOE-26L...<br>Target: <strong>lion</strong>');
+        hideCaption();
+      }
+    },
+    { t: 22.0, fn: () => { progressF.style.width = '25%'; setStatus('Processing frames...<br><span class="warn">▸ 150/600 frames</span>'); } },
+    { t: 25.0, fn: () => { progressF.style.width = '50%'; setStatus('Processing frames...<br><span class="warn">▸ 300/600 frames</span>'); } },
+    { t: 28.0, fn: () => { progressF.style.width = '75%'; setStatus('Processing frames...<br><span class="warn">▸ 450/600 frames</span>'); } },
+    { t: 30.0, fn: () => {
+        progressF.style.width = '100%';
+        runBtn.classList.remove('pressed');
+        videoTag.textContent = 'COMPLETE';
+        videoTag.style.background = 'rgba(16, 185, 129, 0.15)';
+        videoTag.style.color = 'var(--accent-3)';
+        setStatus('<span class="ok">✓ Detection complete</span><br>487 lions detected');
+        stats.classList.add('show');
+        statFrames.textContent = '600';
+        statDetected.textContent = '487';
+        statConf.textContent = '94%';
+        statTime.textContent = '11s';
+        detBox1.classList.add('show');
+        detBox2.classList.add('show');
+      }
+    },
+    { t: 35.0, fn: () => { moveCursor(0.65, 0.55); showCaption('Real-time bounding boxes'); } },
+    { t: 38.0, fn: () => { hideCaption(); } },
+    { t: 42.0, fn: () => {
+        detBox1.classList.remove('show');
+        detBox2.classList.remove('show');
+        filebox.classList.remove('loaded');
+        fileboxTxt.innerHTML = 'Drop video here';
+        videoPh.style.display = 'grid';
+        origVid.pause();
+        videoTag.textContent = 'IDLE';
+        videoTag.style.background = 'rgba(156, 163, 175, 0.15)';
+        videoTag.style.color = 'var(--text-2)';
+        animalIn.value = '';
+        animalIn.classList.remove('focus');
+        confIn.value = '0.5';
+        confIn.classList.remove('focus');
+        progressF.style.width = '0%';
+        progress.classList.remove('run');
+        stats.classList.remove('show');
+        setStatus('Ready · awaiting input');
+        moveCursor(0.15, 0.35);
+        showCaption('Try another species');
+      }
+    },
+    { t: 45.0, fn: () => {
+        click();
+        filebox.classList.add('loaded');
+        fileboxTxt.innerHTML = '<span class="filename">✓ panda_playing.mp4</span><br><small>8.2 MB</small>';
+        videoPh.style.display = 'none';
+        origVid.play().catch(()=>{});
+        videoTag.textContent = 'LOADED';
+        videoTag.style.background = 'rgba(16, 185, 129, 0.15)';
+        videoTag.style.color = 'var(--accent-3)';
+        setStatus('<span class="ok">✓ Video loaded</span><br>panda_playing.mp4');
+        hideCaption();
+      }
+    },
+    { t: 48.0, fn: () => {
+        moveCursor(0.15, 0.48);
+        animalIn.classList.add('focus');
+        typeText(animalIn, 'panda', 800);
+      }
+    },
+    { t: 51.0, fn: () => {
+        moveCursor(0.15, 0.68);
+        click();
+        runBtn.classList.add('pressed');
+        progress.classList.add('run');
+        videoTag.textContent = 'PROCESSING';
+        videoTag.style.background = 'rgba(245, 158, 11, 0.15)';
+        videoTag.style.color = 'var(--accent-4)';
+        setStatus('Detecting pandas...');
+      }
+    },
+    { t: 54.0, fn: () => {
+        progressF.style.width = '100%';
+        runBtn.classList.remove('pressed');
+        videoTag.textContent = 'COMPLETE';
+        videoTag.style.background = 'rgba(16, 185, 129, 0.15)';
+        videoTag.style.color = 'var(--accent-3)';
+        setStatus('<span class="ok">✓ Detection complete</span><br>172 pandas detected');
+        stats.classList.add('show');
+        statFrames.textContent = '180';
+        statDetected.textContent = '172';
+        statConf.textContent = '96%';
+        statTime.textContent = '3s';
+        detBox1.classList.add('show');
+        detBox2.classList.add('show');
+      }
+    },
+    { t: 58.0, fn: () => {
+        moveCursor(0.5, 0.5);
+        showCaption('Any species · Any video · Real-time');
+      }
+    },
+    { t: 60.0, fn: () => {
+        hideCaption();
+        resetState();
+        intro.classList.remove('hide');
+      }
+    }
+  ];
+
+  const TOTAL = 62;
+  timestamp.textContent = `00:00 / 00:${TOTAL}`;
+
+  let startTime = null;
+  let executed = new Set();
+  let raf = null;
+
+  function tick(now) {
+    if (startTime === null) startTime = now;
+    const elapsed = (now - startTime) / 1000;
+    const cycleT = elapsed % TOTAL;
+
+    timelineFill.style.width = ((cycleT / TOTAL) * 100) + '%';
+
+    const cur = Math.floor(cycleT);
+    timestamp.textContent = `00:${String(cur).padStart(2, '0')} / 00:${TOTAL}`;
+
+    for (let i = 0; i < steps.length; i++) {
+      if (cycleT >= steps[i].t && !executed.has(i)) {
+        executed.add(i);
+        steps[i].fn();
+      }
+    }
+
+    if (cycleT < 0.5) {
+      executed = new Set();
+    }
+
+    raf = requestAnimationFrame(tick);
+  }
+
+  function start() {
+    cancelAnimationFrame(raf);
+    startTime = null;
+    executed = new Set();
+    resetState();
+    intro.classList.remove('hide');
+    raf = requestAnimationFrame(tick);
+  }
+
+  replayBtn.addEventListener('click', start);
+
+  startOverlay.addEventListener('click', () => {
+    startOverlay.classList.add('hide');
+    start();
+  });
+
+  start();
+})();
+</script>
+</body>
+</html>

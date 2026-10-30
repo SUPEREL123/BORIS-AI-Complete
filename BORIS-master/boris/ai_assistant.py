@@ -43,6 +43,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import config as cfg
+from . import menu_options
 
 # ---------------------------------------------------------------------------
 # API configuration
@@ -851,6 +852,16 @@ class AIChatPanel(QWidget):
             # 4. Mark the project as changed so BORIS prompts to save
             if hasattr(w, "projectChanged"):
                 w.projectChanged = True
+
+            # 4b. BORIS gates the whole Observations menu on self.project, which is
+            # only set True by load_project() / the Project dialog. When the AI
+            # mutates pj directly that flag is still False, so every observation
+            # action stays greyed out. Adopt the in-memory project as "open" and
+            # re-run update_menu() to unlock New/Start observation, the obs list,
+            # export, etc.
+            if not w.project and w.pj:
+                w.project = True
+            menu_options.update_menu(w)
         except Exception as e:
             self._append_history("AI", f"[gui refresh warning] {e}")
             return

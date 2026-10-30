@@ -1,0 +1,84 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ---- Virtual environments ----
+.venv/
+.venv-boris/
+venv/
+venv_/
+env/
+
+# ---- Secrets / local config ----
+.env
+.env.*
+!.env.example
+
+# ---- macOS ----
+.DS_Store
+.AppleDouble
+._*
+.Spotlight-V100
+.Trashes
+
+# ---- Model weights (large binaries, fetch separately) ----
+*.pt
+*.pth
+*.onnx
+*.engine
+*.safetensors
+
+# ---- Large media: test videos, uploads and processed output ----
+# Only small assets (<10MB) are kept in the repo; larger clips are
+# re-generated locally by the segmentation pipeline.
+BORIS_ai_agent/v3_results/
+BORIS_ai_agent/v4_results/
+BORIS_ai_agent/combined_results/
+BORIS_ai_agent/combined_uploads/
+BORIS_ai_agent/segmented_video/
+BORIS_ai_agent/local_seg/
+BORIS_ai_agent/all_videos/
+BORIS_ai_agent/vlm_uploads/
+BORIS_ai_agent/runs/
+BORIS_ai_agent/logs/
+BORIS_ai_agent/uploads/
+*.log
+
+# ---- Individual oversized media at the repo root / agent folder ----
+/*.mp4
+/*.mov
+/*.ts
+/BORIS_ai_agent/mobileclip2_b.ts
+/BORIS_ai_agent/yt_live_cam_motion_detected.mp4
+/BORIS_ai_agent/final_version.mp4
+/BORIS_ai_agent/upload_*.mp4
+/BORIS_ai_agent/upload_*.mov
+/BORIS_ai_agent/oceanpark_test.mp4
+/BORIS_ai_agent/lion1.mp4
+/BORIS_ai_agent/lion1_motion_detected.mp4
+/BORIS_ai_agent/dolphin.mp4
+/BORIS_ai_agent/dolphin_bird.mp4
+/BORIS_ai_agent/gorilla.mp4
+/BORIS_ai_agent/pegons.mp4
+/BORIS_ai_agent/penguin.mp4
+/BORIS_ai_agent/elephant.mp4
+/BORIS_ai_agent/elephant_motion_detected.mp4
+/BORIS_ai_agent/tiger.mp4
+/BORIS_ai_agent/OP_panda_test.mp4
+/BORIS_ai_agent/oceanpark_test_video.mp4
+
+# ---- Editors / OS ----
+.vscode/
+.idea/
+.zed/
+.codex/
+boris/BORIS-master.zip

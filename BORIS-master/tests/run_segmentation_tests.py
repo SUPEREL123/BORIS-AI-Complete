@@ -47,21 +47,24 @@ def main() -> int:
             total_failed += 1
             continue
 
-        # If the module has a __main__ block, run it.
-        if hasattr(mod, "__name__") and mod.__name__ == "__main__":
-            try:
-                exec(open(path).read(), mod.__dict__)
-            except SystemExit as exc:
-                code = exc.code if isinstance(exc.code, int) else 1
-                if code == 0:
-                    total_passed += 1
-                else:
-                    total_failed += 1
-            except Exception as exc:  # noqa: BLE001
-                print(f"FAIL: {name} crashed: {exc}")
-                traceback.print_exc()
+        # Run the test file's own `__main__` block. The module was loaded
+        # under the name given above, so its __name__ is not "__main__";
+        # re-execute the source with __name__ set accordingly.
+        total_run += 1
+        try:
+            source = path.read_text(encoding="utf-8")
+            mod.__dict__["__name__"] = "__main__"
+            exec(compile(source, str(path), "exec"), mod.__dict__)
+        except SystemExit as exc:
+            code = exc.code if isinstance(exc.code, int) else 1
+            if code == 0:
+                total_passed += 1
+            else:
                 total_failed += 1
-            total_run += 1
+        except Exception as exc:  # noqa: BLE001
+            print(f"FAIL: {name} crashed: {exc}")
+            traceback.print_exc()
+            total_failed += 1
 
     print(f"\n=== Summary ===")
     print(f"Test files run: {total_run}")

@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Bouncing Ball</title>
+<style>
+  :root {
+    --bg: #0f1220;
+    --panel: rgba(255, 255, 255, 0.06);
+    --stroke: rgba(255, 255, 255, 0.14);
+    --text: #e8ecf8;
+    --muted: #9aa3c0;
+    --accent: #4f8cff;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    margin: 0;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    padding: 24px;
+    background: radial-gradient(circle at 30% 20%, #1b2140 0%, var(--bg) 60%);
+    color: var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 1.35rem;
+    font-weight: 650;
+    letter-spacing: 0.2px;
+  }
+
+  .stage {
+    position: relative;
+    width: min(92vw, 760px);
+    aspect-ratio: 16 / 9;
+    border: 1px solid var(--stroke);
+    border-radius: 16px;
+    background: linear-gradient(180deg, #171c33 0%, #10142a 100%);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    overflow: hidden;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px 18px;
+    padding: 12px 16px;
+    border: 1px solid var(--stroke);
+    border-radius: 12px;
+    background: var(--panel);
+    backdrop-filter: blur(6px);
+  }
+
+  button {
+    appearance: none;
+    border: 1px solid var(--stroke);
+    border-radius: 9px;
+    padding: 8px 16px;
+    background: rgba(79, 140, 255, 0.16);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.9rem;
+    cursor: pointer;
+    transition: background 0.15s ease, transform 0.08s ease;
+  }
+
+  button:hover { background: rgba(79, 140, 255, 0.3); }
+  button:active { transform: translateY(1px); }
+
+  label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+
+  input[type="range"] {
+    width: 130px;
+    accent-color: var(--accent);
+  }
+
+  .readout {
+    font-variant-numeric: tabular-nums;
+    font-size: 0.85rem;
+    color: var(--muted);
+    min-width: 190px;
+  }
+
+  .readout b {
+    color: var(--text);
+    font-weight: 600;
+  }
+</style>
+</head>
+<body>
+  <h1>Bouncing Ball</h1>
+
+  <div class="stage">
+    <canvas id="scene"></canvas>
+  </div>
+
+  <div class="controls">
+    <button id="toggle" type="button">Pause</button>
+    <button id="reset" type="button">Reset</button>
+    <label>
+      Gravity
+      <input id="gravity" type="range" min="0" max="2000" step="10" value="900" />
+    </label>
+    <label>
+      Bounce
+      <input id="restitution" type="range" min="0" max="100" step="1" value="82" />
+    </label>
+    <span class="readout" id="readout"></span>
+  </div>
+
+<script>
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("scene");
+  const ctx = canvas.getContext("2d");
+
+  const toggleBtn = document.getElementById("toggle");
+  const resetBtn = document.getElementById("reset");
+  const gravityInput = document.getElementById("gravity");
+  const restitutionInput = document.getElementById("restitution");
+  const readout = document.getElementById("readout");
+
+  const MIN_BOUNCE = 300; // px/s — minimum rebound so the ball never fully stops
+  const MIN_VX = 45;       // px/s — minimum horizontal drift
+
+  const state = {
+    running: true,
+    gravity: Number(gravityInput.value),
+    restitution: Number(restitutionInput.value) / 100,
+    bounces: 0,
+    maxHeight: 0,
+    lastBounceSpeed: 0
+  };
+
+  const ball = {
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    r: 26,
+    color: "#4f8cff",
+    trail: []
+  };
+
+  let width = 0;
+  let height = 0;
+  let dpr = 1;
+
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = rect.width;
+    height = rect.height;
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    resetBall();
+  }
+
+  function resetBall() {
+    ball.r = Math.max(14, Math.min(width, height) * 0.055);
+    ball.x = width * 0.5;
+    ball.y = height * 0.25;
+    ball.vx = width * 0.22;
+    ball.vy = 0;
+    ball.trail.length = 0;
+    state.bounces = 0;
+    state.maxHeight = 0;
+    state.lastBounceSpeed = 0;
+  }
+
+  function step(dt) {
+    const floor = height - ball.r;
+
+    ball.vy += state.gravity * dt;
+    ball.x += ball.vx * dt;
+    ball.y += ball.vy * dt;
+
+    // Walls
+    if (ball.x - ball.r < 0) {
+      ball.x = ball.r;
+      ball.vx = Math.abs(ball.vx);
+    } else if (ball.x + ball.r > width) {
+      ball.x = width - ball.r;
+      ball.vx = -Math.abs(ball.vx);
+    }
+
+    // Floor
+    if (ball.y + ball.r > floor) {
+      ball.y = floor;
+      if (Math.abs(ball.vy) > 40) {
+        state.bounces += 1;
+        state.lastBounceSpeed = Math.abs(ball.vy);
+      }
+      // Keep a minimum rebound so the ball never comes to a full stop.
+      const rebound = Math.max(Math.abs(ball.vy) * state.restitution, MIN_BOUNCE);
+      ball.vy = -rebound;
+      ball.vx *= 0.999;
+      if (Math.abs(ball.vx) < MIN_VX) {
+        ball.vx = (ball.vx < 0 ? -1 : 1) * MIN_VX;
+      }
+    }
+
+    // Ceiling
+    if (ball.y - ball.r < 0) {
+      ball.y = ball.r;
+      ball.vy = Math.abs(ball.vy);
+    }
+
+    state.maxHeight = Math.max(state.maxHeight, floor - ball.y);
+
+    ball.trail.push({ x: ball.x, y: ball.y });
+    if (ball.trail.length > 26) ball.trail.shift();
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, width, height);
+
+    // Floor line
+    ctx.strokeStyle = "rgba(255,255,255,0.16)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, height - 1);
+    ctx.lineTo(width, height - 1);
+    ctx.stroke();
+
+    // Trail
+    for (let i = 0; i < ball.trail.length; i++) {
+      const p = ball.trail[i];
+      const t = (i + 1) / ball.trail.length;
+      ctx.beginPath();
+      ctx.fillStyle = `rgba(79, 140, 255, ${0.22 * t})`;
+      ctx.arc(p.x, p.y, ball.r * (0.25 + 0.55 * t), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Ball
+    const grad = ctx.createRadialGradient(
+      ball.x - ball.r * 0.35, ball.y - ball.r * 0.4, ball.r * 0.15,
+      ball.x, ball.y, ball.r
+    );
+    grad.addColorStop(0, "#9dc2ff");
+    grad.addColorStop(0.55, ball.color);
+    grad.addColorStop(1, "#1f3f8f");
+
+    ctx.beginPath();
+    ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(ball.x - ball.r * 0.32, ball.y - ball.r * 0.36, ball.r * 0.22, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(255,255,255,0.55)";
+    ctx.fill();
+
+    // Shadow
+    const shadowScale = 1 - Math.min(0.6, (height - ball.y - ball.r) / (height * 0.9));
+    ctx.beginPath();
+    ctx.ellipse(
+      ball.x, height - 6,
+      ball.r * (0.5 + 0.5 * shadowScale), 6 * shadowScale,
+      0, 0, Math.PI * 2
+    );
+    ctx.fillStyle = `rgba(0,0,0,${0.35 * shadowScale})`;
+    ctx.fill();
+  }
+
+  function updateReadout() {
+    readout.innerHTML =
+      `Bounces: <b>${state.bounces}</b> &nbsp;|&nbsp; ` +
+      `Height: <b>${Math.round(state.maxHeight)}</b>px &nbsp;|&nbsp; ` +
+      `Speed: <b>${Math.round(Math.hypot(ball.vx, ball.vy))}</b>px/s`;
+  }
+
+  let last = performance.now();
+  let acc = 0;
+  const FIXED = 1 / 120;
+
+  function frame(now) {
+    const dt = Math.min((now - last) / 1000, 0.05);
+    last = now;
+
+    if (state.running) {
+      acc += dt;
+      while (acc >= FIXED) {
+        step(FIXED);
+        acc -= FIXED;
+      }
+    }
+
+    draw();
+    updateReadout();
+    requestAnimationFrame(frame);
+  }
+
+  toggleBtn.addEventListener("click", () => {
+    state.running = !state.running;
+    toggleBtn.textContent = state.running ? "Pause" : "Play";
+  });
+
+  resetBtn.addEventListener("click", () => {
+    resetBall();
+    last = performance.now();
+    acc = 0;
+  });
+
+  gravityInput.addEventListener("input", (e) => {
+    state.gravity = Number(e.target.value);
+  });
+
+  restitutionInput.addEventListener("input", (e) => {
+    state.restitution = Number(e.target.value) / 100;
+  });
+
+  window.addEventListener("resize", resize);
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "Space") {
+      e.preventDefault();
+      toggleBtn.click();
+    }
+  });
+
+  resize();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BORIS AI Setup Converter — Marketing Video</title>
+<style>
+  :root {
+    --bg-page:   #070b18;
+    --bg-app:    #0f172a;
+    --bg-card:   #111827;
+    --bg-deep:   #020617;
+    --border:    #334155;
+    --border-soft:#1e293b;
+    --text-1:    #e2e8f0;
+    --text-2:    #94a3b8;
+    --text-3:    #cbd5e1;
+    --sky:       #38bdf8;
+    --indigo:    #6366f1;
+    --green:     #34d399;
+    --amber:     #fbbf24;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; }
+
+  body {
+    font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background:
+      radial-gradient(1000px 500px at 8% -10%, rgba(56, 189, 248, 0.14), transparent 60%),
+      radial-gradient(900px 500px at 110% 15%, rgba(99, 102, 241, 0.16), transparent 60%),
+      var(--bg-page);
+    color: var(--text-1);
+    display: grid;
+    place-items: center;
+    min-height: 100vh;
+  }
+
+  /* ============ browser window ============ */
+  .window {
+    width: min(1180px, 95vw);
+    height: min(780px, 92vh);
+    background: var(--bg-app);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow:
+      0 40px 120px -30px rgba(56, 189, 248, 0.25),
+      0 30px 60px -25px rgba(0, 0, 0, 0.85);
+    overflow: hidden;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .titlebar {
+    height: 40px;
+    background: rgba(2, 6, 23, 0.7);
+    border-bottom: 1px solid var(--border-soft);
+    display: flex;
+    align-items: center;
+    padding: 0 14px;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .traffic { display: flex; gap: 7px; }
+  .traffic span { width: 12px; height: 12px; border-radius: 50%; }
+  .traffic .r { background: #ff5f57; }
+  .traffic .y { background: #febc2e; }
+  .traffic .g { background: #28c840; }
+
+  .urlbar {
+    flex: 1;
+    max-width: 520px;
+    margin: 0 auto;
+    background: rgba(2, 6, 23, 0.9);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    height: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-2);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .urlbar .lock { color: var(--green); font-size: 10px; }
+  .urlbar .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+    animation: breathe 1.6s ease-in-out infinite;
+  }
+  @keyframes breathe { 50% { opacity: 0.35; } }
+
+  /* ============ the real app (faithful to main.py) ============ */
+  .app {
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .wrap {
+    max-width: 900px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 26px 24px 20px;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 22px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .card h1 {
+    font-size: 1.45rem;
+    letter-spacing: -0.01em;
+    background: linear-gradient(90deg, #fff, #93c5fd 60%, var(--sky));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .card > p {
+    color: var(--text-2);
+    font-size: 0.92rem;
+    margin-top: 6px;
+  }
+
+  textarea {
+    width: 100%;
+    min-height: 120px;
+    border-radius: 12px;
+    border: 1px solid #475569;
+    padding: 12px;
+    background: var(--bg-deep);
+    color: #f8fafc;
+    font-size: 15px;
+    font-family: inherit;
+    resize: vertical;
+    margin-top: 16px;
+    line-height: 1.55;
+    transition: border-color 0.25s, box-shadow 0.25s;
+  }
+  textarea:focus, textarea.focused {
+    outline: none;
+    border-color: var(--sky);
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18);
+  }
+  textarea::placeholder { color: #475569; }
+
+  .tips {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #1e293b;
+    border: 1px solid var(--border-soft);
+    color: var(--text-3);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .tips strong { color: var(--sky); }
+
+  .api-row {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    margin-top: 12px;
+  }
+  .api-row input {
+    flex: 1;
+    padding: 10px;
+    border-radius: 10px;
+    border: 1px solid #475569;
+    background: var(--bg-deep);
+    color: var(--text-1);
+    font-size: 13px;
+    font-family: ui-monospace, Menlo, monospace;
+  }
+
+  button.generate {
+    margin-top: 14px;
+    border: none;
+    border-radius: 999px;
+    padding: 12px 22px;
+    background: linear-gradient(135deg, var(--sky), var(--indigo));
+    color: white;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 15px;
+    font-family: inherit;
+    width: 220px;
+    transition: transform 0.15s, box-shadow 0.25s, filter 0.2s;
+    box-shadow: 0 8px 24px -8px rgba(56, 189, 248, 0.5);
+  }
+  button.generate:hover { box-shadow: 0 10px 30px -6px rgba(99, 102, 241, 0.6); }
+  button.generate.pressed {
+    transform: scale(0.96);
+    filter: brightness(1.15);
+    box-shadow: 0 0 34px rgba(56, 189, 248, 0.65);
+  }
+  button.generate:disabled { opacity: 0.6; cursor: wait; }
+
+  .statusline {
+    color: var(--text-2);
+    font-size: 13px;
+    margin-top: 12px;
+    min-height: 20px;
+    transition: color 0.3s;
+  }
+  .statusline.busy { color: var(--amber); }
+  .statusline.done { color: var(--green); }
+  .statusline .dots::after {
+    content: "";
+    animation: dots 1.2s steps(4, end) infinite;
+  }
+  @keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+
+  pre.output {
+    white-space: pre-wrap;
+    word-break: break-word;
+    background: var(--bg-deep);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    margin-top: 14px;
+    flex: 1;
+    min-height: 150px;
+    overflow: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: var(--text-3);
+    transition: border-color 0.3s, box-shadow 0.3s;
+  }
+  pre.output.highlight {
+    border-color: rgba(52, 211, 153, 0.5);
+    box-shadow: 0 0 24px -6px rgba(52, 211, 153, 0.35);
+  }
+  pre.output .k { color: #7dd3fc; }          /* JSON key */
+  pre.output .s { color: #fbbf24; }          /* string value */
+  pre.output .n { color: #a5b4fc; }          /* number */
+  pre.output .p { color: #64748b; }          /* punctuation */
+  pre.output .ok { color: var(--green); }
+
+  /* fake caret in textarea while typing */
+  .caret {
+    display: inline-block;
+    width: 2px;
+    height: 1.1em;
+    background: var(--sky);
+    vertical-align: text-bottom;
+    margin-left: 1px;
+    animation: blinkcaret 0.9s steps(1) infinite;
+  }
+  @keyframes blinkcaret { 50% { opacity: 0; } }
+
+  /* ============ animated cursor ============ */
+  .cursor {
+    position: absolute;
+    top: 0; left: 0;
+    width: 22px; height: 22px;
+    z-index: 9999;
+    pointer-events: none;
+    transition: transform 0.55s cubic-bezier(0.32, 1.15, 0.45, 1);
+    will-change: transform;
+    opacity: 0;
+  }
+  .cursor.visible { opacity: 1; }
+  .cursor svg { width: 100%; height: 100%; filter: drop-shadow(0 2px 5px rgba(0,0,0,0.55)); }
+  .cursor.click svg { transform: scale(0.85); }
+  .cursor .halo {
+    position: absolute;
+    top: 8px; left: 8px;
+    width: 60px; height: 60px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(56, 189, 248, 0.35), transparent 70%);
+    transform: translate(-50%, -50%);
+    animation: halopulse 1.5s ease-out infinite;
+  }
+  @keyframes halopulse {
+    0% { transform: translate(-50%, -50%) scale(0.55); opacity: 0.9; }
+    100% { transform: translate(-50%, -50%) scale(1.5); opacity: 0; }
+  }
+
+  .ripple {
+    position: absolute;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    border: 2px solid rgba(56, 189, 248, 0.9);
+    pointer-events: none;
+    z-index: 9998;
+    transform: translate(-50%, -50%) scale(0);
+    animation: ripplefx 0.6s ease-out forwards;
+  }
+  @keyframes ripplefx { to { transform: translate(-50%, -50%) scale(4.2); opacity: 0; } }
+
+  /* ============ intro splash ============ */
+  .intro {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(circle at 50% 42%, rgba(56, 189, 248, 0.10), transparent 65%),
+      linear-gradient(160deg, #0b1222, #0f172a 55%, #0b1222);
+    display: grid; place-items: center;
+    z-index: 10000;
+    transition: opacity 0.55s;
+  }
+  .intro.hide { opacity: 0; pointer-events: none; }
+  .intro-inner { text-align: center; }
+  .intro-inner .mark {
+    width: 74px; height: 74px;
+    margin: 0 auto 20px;
+    border-radius: 20px;
+    background: linear-gradient(135deg, var(--sky), var(--indigo));
+    display: grid; place-items: center;
+    font-weight: 800; font-size: 1.6rem; color: #fff;
+    box-shadow: 0 18px 50px -12px rgba(56, 189, 248, 0.65);
+    animation: floaty 2.6s ease-in-out infinite;
+  }
+  @keyframes floaty { 50% { transform: translateY(-7px); } }
+  .intro-inner h2 {
+    font-size: 1.9rem;
+    letter-spacing: -0.01em;
+    background: linear-gradient(90deg, #fff, #93c5fd 55%, var(--sky));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .intro-inner p {
+    color: var(--text-2);
+    margin-top: 8px;
+    font-size: 0.95rem;
+    letter-spacing: 0.02em;
+  }
+  .intro-inner .load {
+    width: 230px; height: 3px;
+    background: rgba(148, 163, 184, 0.18);
+    border-radius: 3px;
+    overflow: hidden;
+    margin: 26px auto 0;
+  }
+  .intro-inner .load div {
+    height: 100%;
+    background: linear-gradient(90deg, var(--sky), var(--indigo));
+    width: 0;
+    animation: loadfill 2.3s ease-out forwards;
+  }
+  @keyframes loadfill { to { width: 100%; } }
+
+  /* ============ marketing chrome ============ */
+  .caption {
+    position: absolute;
+    bottom: 46px; left: 50%;
+    transform: translateX(-50%) translateY(6px);
+    background: rgba(2, 6, 23, 0.88);
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    color: #f1f5f9;
+    padding: 10px 24px;
+    border-radius: 999px;
+    font-size: 0.88rem;
+    letter-spacing: 0.04em;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 10px 34px -12px rgba(56, 189, 248, 0.5);
+    opacity: 0;
+    transition: opacity 0.3s, transform 0.3s;
+    white-space: nowrap;
+    z-index: 40;
+  }
+  .caption.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  .rec {
+    position: absolute;
+    top: 14px; right: 16px;
+    background: rgba(2, 6, 23, 0.8);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 12px;
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: 12px;
+    color: var(--sky);
+    z-index: 40;
+  }
+  .rec .dot {
+    color: #f87171; margin-right: 7px;
+    animation: blinkrec 1.3s steps(1) infinite;
+  }
+  @keyframes blinkrec { 50% { opacity: 0.25; } }
+
+  .timeline {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 3px;
+    background: rgba(148, 163, 184, 0.12);
+    z-index: 45;
+  }
+  .timeline div {
+    height: 100%;
+    background: linear-gradient(90deg, var(--sky), var(--indigo));
+    width: 0;
+  }
+
+  .hud {
+    position: absolute;
+    bottom: 14px; right: 14px;
+    display: flex; gap: 8px;
+    z-index: 50;
+  }
+  .hud button {
+    background: rgba(2, 6, 23, 0.85);
+    border: 1px solid var(--border);
+    color: var(--text-2);
+    width: 34px; height: 34px;
+    border-radius: 9px;
+    cursor: pointer;
+    font-size: 15px;
+    transition: all 0.2s;
+  }
+  .hud button:hover { color: var(--sky); border-color: var(--sky); box-shadow: 0 0 14px rgba(56,189,248,0.35); }
+</style>
+</head>
+<body>
+
+<div class="window" id="win">
+  <div class="titlebar">
+    <div class="traffic"><span class="r"></span><span class="y"></span><span class="g"></span></div>
+    <div class="urlbar"><span class="lock">●</span> localhost:5004 <span class="dot"></span></div>
+  </div>
+
+  <div class="app">
+    <div class="wrap">
+      <div class="card">
+        <h1 id="appTitle">BORIS AI Setup Converter</h1>
+        <p>Describe your observation setup in plain English, and this agent will turn it into a BORIS-ready structure.</p>
+
+        <textarea id="prompt" spellcheck="false" readonly></textarea>
+
+        <div class="tips">
+          <strong>Helpful input hints:</strong> Create a project named [Project Name] to observe [Animal/Subject]. The subject's key is [Key Letter]. Track behaviors like [Behavior] using shortcut key [Key Letter]. Time format: [hh:mm:ss / seconds].
+        </div>
+
+        <div class="api-row">
+          <input id="apiKey" type="password" placeholder="Optional: paste your Tencent/HY3 preview API key" readonly />
+        </div>
+
+        <button class="generate" id="genBtn">Generate BORIS setup</button>
+
+        <div class="statusline" id="status">Your generated BORIS structure will appear below.</div>
+
+        <pre class="output" id="output">// output</pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- animated cursor -->
+  <div class="cursor" id="cursor">
+    <div class="halo"></div>
+    <svg viewBox="0 0 24 24" fill="none">
+      <path d="M5 3 L21 12 L13 14 L11 22 Z" fill="#ffffff" stroke="#0b1222" stroke-width="1.4" stroke-linejoin="round"/>
+    </svg>
+  </div>
+
+  <div class="rec"><span class="dot">●</span><span id="recTime">00:00</span></div>
+  <div class="caption" id="caption"></div>
+  <div class="timeline"><div id="tlbar"></div></div>
+  <div class="hud"><button id="replayBtn" title="Replay">↻</button></div>
+
+  <!-- intro splash -->
+  <div class="intro" id="intro">
+    <div class="intro-inner">
+      <div class="mark">B</div>
+      <h2>BORIS AI Setup Converter</h2>
+      <p>Plain English in — BORIS-ready JSON out</p>
+      <div class="load"><div></div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const TOTAL = 58; // seconds per loop
+
+  const win      = document.getElementById('win');
+  const cursor   = document.getElementById('cursor');
+  const prompt   = document.getElementById('prompt');
+  const genBtn   = document.getElementById('genBtn');
+  const statusEl = document.getElementById('status');
+  const output   = document.getElementById('output');
+  const intro    = document.getElementById('intro');
+  const caption  = document.getElementById('caption');
+  const tlbar    = document.getElementById('tlbar');
+  const recTime  = document.getElementById('recTime');
+  const replay   = document.getElementById('replayBtn');
+  const appTitle = document.getElementById('appTitle');
+
+  /* ---------- cursor helpers ---------- */
+  function cursorTo(el, dx = 0, dy = 0) {
+    const wr = win.getBoundingClientRect();
+    const r  = el.getBoundingClientRect();
+    const x  = r.left - wr.left + r.width  / 2 + dx;
+    const y  = r.top  - wr.top  + r.height / 2 + dy;
+    cursor.style.transform = `translate(${x}px, ${y}px)`;
+  }
+  function cursorVisible(v) { cursor.classList.toggle('visible', v); }
+
+  function clickFx(el) {
+    cursor.classList.add('click');
+    const wr = win.getBoundingClientRect();
+    const cr = cursor.getBoundingClientRect();
+    const rip = document.createElement('div');
+    rip.className = 'ripple';
+    rip.style.left = (cr.left + 11 - wr.left) + 'px';
+    rip.style.top  = (cr.top  + 11 - wr.top)  + 'px';
+    win.appendChild(rip);
+    setTimeout(() => { rip.remove(); cursor.classList.remove('click'); }, 650);
+    if (el) {
+      el.classList.add('pressed');
+      setTimeout(() => el.classList.remove('pressed'), 260);
+    }
+  }
+
+  /* ---------- typing ---------- */
+  let typingTimer = null;
+  function typeInto(el, text, cps, done) {
+    clearInterval(typingTimer);
+    el.value = '';
+    let i = 0;
+    const base = 1000 / cps;
+    const tickFn = () => {
+      i++;
+      el.value = text.slice(0, i);
+      // occasional human pause
+      let d = base;
+      if (Math.random() < 0.08) d *= 5;
+      if (/[.!?]/.test(text[i - 1] || '')) d *= 3;
+      if (i >= text.length) {
+        clearInterval(typingTimer);
+        el.value = text;
+        if (done) done();
+      } else {
+        typingTimer = setInterval(tickFn, d);
+        clearInterval(typingTimer); // replace with new delay
+        typingTimer = setTimeout(tickFn, d);
+      }
+    };
+    typingTimer = setTimeout(tickFn, base);
+  }
+  function stopTyping() { clearTimeout(typingTimer); clearInterval(typingTimer); typingTimer = null; }
+
+  /* ---------- captions ---------- */
+  let capTimer = null;
+  function say(text, holdMs = 3200) {
+    clearTimeout(capTimer);
+    caption.textContent = text;
+    caption.classList.add('show');
+    capTimer = setTimeout(() => caption.classList.remove('show'), holdMs);
+  }
+  function hideCap() { clearTimeout(capTimer); caption.classList.remove('show'); }
+
+  /* ---------- status ---------- */
+  function statusBusy(text)  { statusEl.className = 'statusline busy';  statusEl.innerHTML = text + '<span class="dots"></span>'; }
+  function statusDone(text) { statusEl.className = 'statusline done';  statusEl.textContent = text; }
+  function statusIdle(text) { statusEl.className = 'statusline';      statusEl.textContent = text; }
+
+  /* ---------- JSON streaming with syntax colors ---------- */
+  function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+  function hlLine(line) {
+    // highlight "key": value pairs
+    let out = esc(line);
+    out = out.replace(/&quot;([^&]*?)&quot;(\s*:)/g, '<span class="k">"$1"</span>$2');
+    out = out.replace(/"([^"]*)":/g, '<span class="k">"$1"</span>:');
+    out = out.replace(/: <span class="s">/g, ': <span class="s">');
+    out = out.replace(/:\s*"([^"]*)"/g, ': <span class="s">"$1"</span>');
+    out = out.replace(/:\s*(\d+)/g, ': <span class="n">$1</span>');
+    return out;
+  }
+  let streamTimer = null;
+  function streamJSON(jsonText, lineMs, done) {
+    clearInterval(streamTimer);
+    output.innerHTML = '';
+    output.classList.remove('highlight');
+    const lines = jsonText.split('\n');
+    let i = 0;
+    streamTimer = setInterval(() => {
+      if (i >= lines.length) {
+        clearInterval(streamTimer);
+        output.classList.add('highlight');
+        if (done) done();
+        return;
+      }
+      const div = document.createElement('div');
+      div.innerHTML = hlLine(lines[i]) || '&nbsp;';
+      output.appendChild(div);
+      output.scrollTop = output.scrollHeight;
+      i++;
+    }, lineMs);
+  }
+  function stopStream() { clearInterval(streamTimer); streamTimer = null; }
+
+  /* ---------- demo payloads (mirrors real app output) ---------- */
+  const PROMPT_1 = "Create a study for rabbits eating and sleeping. There are two rabbits, and I want to log eating and resting behavior.";
+  const JSON_1 = [
+    '{',
+    '  "time_format": "hh:mm:ss",',
+    '  "project_date": "2026-10-23T19:40:02",',
+    '  "project_name": "Create_study_rabbits_eating_sleeping",',
+    '  "project_description": "Two rabbits; log eating and resting.",',
+    '  "project_format_version": "7.0",',
+    '  "subjects_conf": {',
+    '    "0": { "key": "e", "name": "Rabbit_01", "description": "eating" },',
+    '    "1": { "key": "r", "name": "Rabbit_02", "description": "resting" }',
+    '  },',
+    '  "behaviors_conf": {},',
+    '  "observations": {},',
+    '  "behavioral_categories": [],',
+    '  "independent_variables": {},',
+    '  "coding_map": {},',
+    '  "behaviors_coding_map": [],',
+    '  "converters": {}',
+    '}'
+  ].join('\n');
+
+  const PROMPT_2 = "Observe two cats playing and fighting. Subject keys c and f. Time format in seconds.";
+  const JSON_2 = [
+    '{',
+    '  "time_format": "seconds",',
+    '  "project_date": "2026-10-23T19:41:15",',
+    '  "project_name": "Observe_two_cats_playing_fighting",',
+    '  "project_description": "",',
+    '  "project_format_version": "7.0",',
+    '  "subjects_conf": {',
+    '    "0": { "key": "c", "name": "Cat_01", "description": "playing" },',
+    '    "1": { "key": "f", "name": "Cat_02", "description": "fighting" }',
+    '  },',
+    '  "behaviors_conf": {},',
+    '  "observations": {},',
+    '  "behavioral_categories": [],',
+    '  "independent_variables": {},',
+    '  "coding_map": {},',
+    '  "behaviors_coding_map": [],',
+    '  "converters": {}',
+    '}'
+  ].join('\n');
+
+  /* ---------- reset ---------- */
+  function resetState() {
+    stopTyping(); stopStream(); hideCap();
+    prompt.value = '';
+    prompt.classList.remove('focused');
+    genBtn.classList.remove('pressed');
+    genBtn.disabled = false;
+    output.innerHTML = '// output';
+    output.classList.remove('highlight');
+    statusIdle('Your generated BORIS structure will appear below.');
+    cursorVisible(false);
+    appTitle.style.filter = '';
+  }
+
+  /* ---------- the show ---------- */
+  const steps = [
+    // ---- demo 1: rabbits ----
+    { t: 2.6,  fn: () => { intro.classList.add('hide'); } },
+    { t: 3.1,  fn: () => { cursorVisible(true); cursorTo(prompt, -180, -20); say('Step 1 — describe your setup in plain English'); } },
+    { t: 3.9,  fn: () => { clickFx(); prompt.classList.add('focused'); } },
+    { t: 4.4,  fn: () => { typeInto(prompt, PROMPT_1, 16, null); } },
+    { t: 12.6, fn: () => { prompt.classList.remove('focused'); cursorTo(genBtn); say('Step 2 — one click to generate'); } },
+    { t: 13.5, fn: () => {
+        clickFx(genBtn);
+        genBtn.disabled = true;
+        statusBusy('Generating');
+        output.innerHTML = 'Working<span class="dots"></span>';
+    }},
+    { t: 14.6, fn: () => { streamJSON(JSON_1, 240, null); } },
+    { t: 19.4, fn: () => {
+        statusDone('✓ Mode: ai · Saved to AI_agent.boris');
+        genBtn.disabled = false;
+        say('Subjects, keys & time format — inferred automatically');
+    }},
+    { t: 23.4, fn: () => { cursorTo(output, -140, 40); say('BORIS 7.0-ready JSON — open it straight in BORIS'); } },
+    { t: 27.0, fn: () => { hideCap(); genBtn.disabled = false; } },
+
+    // ---- demo 2: cats ----
+    { t: 27.6, fn: () => {
+        prompt.value = '';
+        output.innerHTML = '// output';
+        output.classList.remove('highlight');
+        statusIdle('Your generated BORIS structure will appear below.');
+        cursorTo(prompt, -180, -20);
+        say('Any species, any behavior — try cats');
+    }},
+    { t: 28.6, fn: () => { clickFx(); prompt.classList.add('focused'); } },
+    { t: 29.1, fn: () => { typeInto(prompt, PROMPT_2, 18, null); } },
+    { t: 34.6, fn: () => { prompt.classList.remove('focused'); cursorTo(genBtn); } },
+    { t: 35.4, fn: () => {
+        clickFx(genBtn);
+        genBtn.disabled = true;
+        statusBusy('Generating');
+        output.innerHTML = 'Working<span class="dots"></span>';
+    }},
+    { t: 36.4, fn: () => { streamJSON(JSON_2, 220, null); } },
+    { t: 40.8, fn: () => {
+        statusDone('✓ Mode: ai · Saved to AI_agent.boris');
+        genBtn.disabled = false;
+        say('Seconds time format, custom keys — all from one sentence');
+    }},
+
+    // ---- outro ----
+    { t: 45.0, fn: () => { hideCap(); cursorTo(appTitle, 0, -6); say('No config files. No manual setup.'); } },
+    { t: 48.5, fn: () => {
+        appTitle.style.filter = 'drop-shadow(0 0 18px rgba(56,189,248,0.8))';
+        say('BORIS AI Setup Converter — describe it, don’t configure it');
+    }},
+    { t: 53.5, fn: () => { hideCap(); appTitle.style.filter = ''; win.style.transition = 'opacity 0.9s'; win.style.opacity = '0.06'; } },
+    { t: 54.6, fn: () => { win.style.opacity = '1'; resetState(); intro.classList.remove('hide'); } },
+  ];
+
+  /* ---------- driver ---------- */
+  let startTime = null, executed = new Set(), raf = null;
+
+  function tick(now) {
+    if (startTime === null) startTime = now;
+    const t = ((now - startTime) / 1000) % TOTAL;
+
+    tlbar.style.width = (t / TOTAL * 100) + '%';
+    const s = Math.floor(t);
+    recTime.textContent = '00:' + String(s).padStart(2, '0');
+
+    for (let i = 0; i < steps.length; i++) {
+      if (t >= steps[i].t && !executed.has(i)) {
+        executed.add(i);
+        try { steps[i].fn(); } catch (e) {}
+      }
+    }
+    if (t < 0.4) executed = new Set();
+    raf = requestAnimationFrame(tick);
+  }
+
+  function start() {
+    cancelAnimationFrame(raf);
+    startTime = null;
+    executed = new Set();
+    resetState();
+    intro.classList.remove('hide');
+    raf = requestAnimationFrame(tick);
+  }
+
+  replay.addEventListener('click', start);
+  start();
+})();
+</script>
+</body>
+</html>
