@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 # Import AI agent functions from main.py
 ROOT = Path(__file__).resolve().parent.parent
 BORIS_OUTPUT_FILE = ROOT / "AI_agent.boris"
-TENCENT_HY3_API_KEY = "sk-or-v1-REDACTED"
+TENCENT_HY3_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 
 
