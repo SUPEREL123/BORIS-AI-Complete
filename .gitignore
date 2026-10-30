@@ -85,3 +85,11 @@ boris/BORIS-master.zip
 
 # Local Mac launcher (uses this machine’s installed BORIS runtime)
 BORIS AI.app/
+
+# Local YOLOE chat results and downloaded weights/text encoder
+ai_results/
+.yoloe-cache/
+.venv-yoloe/
+
+# User-created local BORIS projects
+ai_projects/

@@ -46,3 +46,130 @@ was also verified live in the Mac desktop app: project creation with two subject
 and two state behaviors, followed by a Chinese-language project edit. Previously committed shared keys must be revoked
 by their owner; removing them from the current source does not revoke them or
 remove them from Git history.
+
+## Animal segmentation and tracking from chat
+
+Select a local video with the paperclip, drag and drop it, or paste its absolute
+path into **Video path**. A video already in the current BORIS project is also
+available to the assistant. Create or open a saved BORIS project first.
+
+Example commands:
+
+- "Segment elephants in this video with tracking IDs."
+- "Segment dolphins from 10 to 20 seconds with confidence 0.35."
+- "Try cats and dogs with IDs on this clip."
+- "Show the last segmentation result again."
+
+The assistant translates animal category names into short English prompts for
+YOLOE. This feature covers **animals and tracking IDs only**. It does not infer
+actions or automatically create BORIS behavior events. IDs can fragment or
+switch during overlap/occlusion; the number of track IDs is not the number of
+individual animals. Predictions need human review.
+
+A separate local process runs YOLOE with ByteTrack. Progress and a Cancel button
+appear in chat. Each successful job opens a review player with play/pause and
+scrubbing; **Review video + IDs** reopens a completed run without recomputation.
+The player also offers **Open MP4**, **Open original**, and **Results folder**.
+Inference and export do not block the Qt main thread.
+
+Every run has a unique folder under the repository's ignored `ai_results/`:
+`annotated.mp4` (H.264, silent), `preview.jpg`, `detections.csv`, `masks.jsonl`,
+and `summary.json`. Source timestamps are retained in metadata. Output is capped
+at 960 pixels wide and 15 fps; source files are preserved. The 30-minute job
+limit stops stalled runs. Cancellation/failure never publishes a completed
+result or reuses an old output. Result references are saved in the project and restored when that project is reopened.
+
+### Inference environment
+
+Use a separate environment to keep Torch/Ultralytics out of BORIS's pinned Qt
+and NumPy runtime:
+
+```sh
+uv venv --python 3.13 .venv-yoloe
+uv pip install --python .venv-yoloe/bin/python 'ultralytics>=8.4.0' pip 'lap>=0.5.12' scipy
+```
+
+The app looks for `.venv-yoloe/bin/python` in the repository, then its parent.
+Set `BORIS_YOLO_PYTHON` for another executable. FFmpeg must be on `PATH`.
+The default model is `yoloe-26s-seg.pt`; its first run downloads the model and
+text encoder. It uses Apple MPS when available and otherwise CPU.
+`BORIS_YOLO_CACHE` sets the model/encoder working directory. By default it uses
+`.yoloe-cache/`, or reuses the parent workspace's prototype encoder when present.
+Only local video paths selected by the user or present in the project can be
+processed. API credentials are excluded from the inference process environment.
+The chatbot receives job metadata, not video frames or masks.
+
+Tests:
+
+```sh
+QT_QPA_PLATFORM=offscreen PYTHONPATH=BORIS-master python -m pytest BORIS-master/tests/test_ai_assistant.py BORIS-master/tests/test_chat_segmentation.py -q
+```
+
+Verified live on macOS: a MiniMax M3 chat request processed the eight-second
+online elephant sample, opened the embedded review player, and played the
+annotated H.264 MP4 with masks and track IDs. All 120 sampled frames were
+processed. Overlapping animals produced fragmented tracks; the exported ID
+count is explicitly not presented as an animal count. Seven automated tests
+cover validation, process success/failure/cancellation, and asynchronous chat
+tool sequencing, in addition to the chatbot project-edit regressions.
+
+## Project-first animal labeling
+
+The AI launcher now asks you to **Create or open a BORIS project** at startup.
+Enter a project name and file path, optionally subject names and state behavior
+codes separated by commas. Existing project files are never overwritten by the
+creation form. A saved project is required before chat tools run. The
+**Create / open project** button can switch projects after pending labels or
+exports are finished.
+
+After chat segmentation completes, the original source video is linked to a
+BORIS observation, and the labeling window opens:
+
+1. Click a visible animal mask or choose its track ID.
+2. Choose a subject and click **Assign track → subject**. Add a subject if needed.
+3. Choose a behavior, or add a Point/State behavior.
+4. For a point behavior, use **Log point now**. For a state, use **Start state**,
+   move/play to its end, and use **Stop state + save**.
+5. Inspect saved events in the table; double-click a row to seek to it.
+   **Undo last review label** removes only the last label created by this review.
+6. **Open original observation in BORIS** opens the original source in the normal
+   BORIS coding interface, with those events already present.
+
+These are human labels saved as standard BORIS events, not AI-inferred actions.
+State boundaries are saved together, and duplicate/overlapping intervals are
+rejected. Simple Point/State behaviors are supported in this reviewer; use
+BORIS's standard editor for behaviors with modifiers or coding maps. Do not
+simultaneously edit the same observation in both players.
+
+Assignments, result references and review provenance are stored under each
+observation's `ai animal reviews` metadata. Completed results are restored when
+the project is reopened, provided their files remain available. The original
+source uses its own timestamps and FPS, including when segmentation covers a
+subinterval or downsampled output. Existing multi-media or offset observations
+are preserved; review creates a separate source observation when necessary.
+Project writes are atomic. Labels and assignments save automatically, including
+other current in-memory project edits. Keep project/result/source files together
+when moving work between computers; paths are currently absolute.
+
+### Exporting an individual
+
+Assign the chosen animal's track IDs to a subject, review the assignments, then
+select **Individual crop** or **Masked individual (black background)** and click
+**Export assigned individual**. Multiple fragments assigned to the same subject
+are included. The export uses original video pixels, not the colored overlay.
+It keeps the review clip's frame rate and duration, with blank frames when the
+subject is not detected. Masked MP4s use a black background, not alpha/transparency;
+exports are silent. `manifest.json` records the selected subject, IDs and source
+interval alongside the MP4. A track ID still does not prove a biological identity.
+
+
+Validation of the labeling integration: 13 tests passed, covering startup gating,
+project-file preservation, save/reload, frame/timestamp conversion, paired states,
+overlap rejection, undo, hit testing, and reusing an existing review window.
+The live macOS check created a demo project, assigned a track to Elephant_A,
+saved a walking interval, displayed its START/STOP rows in native BORIS, reopened
+its saved review, and exported the assigned individual's crop. Native BORIS
+project reload and integrity checks reported no issues. Both crop and masked
+export paths were exercised on the original elephant sample. Automated UI
+harnesses can set `BORIS_AI_SKIP_PROJECT_SETUP=1`; ordinary launches ask for a
+project before work begins.
