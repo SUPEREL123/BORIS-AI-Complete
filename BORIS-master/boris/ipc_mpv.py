@@ -117,7 +117,9 @@ class IPC_MPV:
                 # print(f"{response=}")
                 # Parse the response as JSON
                 response_data = json.loads(response.decode("utf-8"))
-                if response_data["error"] != "success":
+                # Properties like eof-reached are unavailable while mpv is idle;
+                # polling them is expected and must not flood the console.
+                if response_data["error"] not in ("success", "property unavailable"):
                     logging.warning(f"send command: {command} response data: {response_data}")
                 # Return the 'data' field which contains the playback position
                 return response_data.get("data")
