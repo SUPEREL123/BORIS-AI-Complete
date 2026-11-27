@@ -23,7 +23,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import Qt, QThread, QTimer, Signal
 from PySide6.QtGui import (
     QDragEnterEvent,
     QDropEvent,
@@ -41,6 +41,7 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QListWidget,
     QListWidgetItem,
+    QMessageBox,
     QPushButton,
     QTextEdit,
     QVBoxLayout,
@@ -1046,18 +1047,94 @@ class AIChatPanel(QWidget):
         except Exception as exc:
             self._segmentation_failed(tc,str(exc))
             return
+        self._segmentation_cleanup()
+        # Only metadata is returned to the remote chatbot, never frames/masks/video bytes.
+        self._record_tool_result(tc, json.dumps({k: result[k] for k in ("result_id", "output_video", "prompts", "frames", "duration_seconds", "detections_by_prompt", "track_count", "warning")}))
+        self.present_segmentation_result(result)
+        self._run_next_tool()
+
+    def present_segmentation_result(self, result):
+        result["result_id"] = Path(result["output_dir"]).name
+        dock = self.parentWidget()
+        if isinstance(dock, QDockWidget):
+            dock.show()
         self.segmentation_results.append(result)
         self.result_picker.addItem(f"{len(self.segmentation_results)}: {', '.join(result['prompts'])} — {Path(result['video_path']).name}")
         self.result_picker.setCurrentIndex(len(self.segmentation_results)-1)
         self.review_btn.setEnabled(True)
-        self._segmentation_cleanup()
-        # Only metadata is returned to the remote chatbot, never frames/masks/video bytes.
-        self._record_tool_result(tc, json.dumps({k: result[k] for k in ("result_id", "output_video", "prompts", "frames", "duration_seconds", "detections_by_prompt", "track_count", "warning")}))
         try:
-            self._review_result(len(self.segmentation_results)-1)
+            viewer = self._review_result(len(self.segmentation_results)-1)
         except Exception as exc:
-            self._append_history("AI", f"Video ready; use the results folder if embedded playback fails: {exc}")
-        self._run_next_tool()
+            from .chat_segmentation import VideoReview
+
+            viewer = VideoReview(result, self)
+            viewer.result = result
+            viewer.hint = viewer.error
+            viewer.hint.setText(f"Animal review unavailable: {exc}")
+            viewer.show()
+            viewer.raise_()
+            viewer.activateWindow()
+        self._offer_ai_motion_detection(viewer)
+        return viewer
+
+    def _offer_ai_motion_detection(self, viewer):
+        from .animal_actions import DEFAULT_VLM_MODEL
+
+        model = os.environ.get("BORIS_VLM_MODEL", DEFAULT_VLM_MODEL)
+        prompt = QMessageBox(viewer)
+        prompt.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        prompt.setWindowTitle("Animal motion detection")
+        prompt.setText("Segmentation complete.\n\nDo you want to start animal motion detection now?")
+        prompt.setInformativeText(
+            f"About one cropped image per second per tracked animal is sent to {model} "
+            "through OpenRouter; provider charges apply. Suggestions become BORIS events "
+            "only after you accept them."
+        )
+        prompt.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        prompt.setDefaultButton(QMessageBox.StandardButton.No)
+
+        def answered(answer):
+            if answer != QMessageBox.StandardButton.Yes:
+                viewer.hint.setText('Animal motion detection skipped. Use "Suggest behaviors (AI)" later.')
+                return
+            target = viewer
+            try:
+                if not hasattr(target, "suggest_behaviors"):
+                    if not self.ensure_project():
+                        viewer.hint.setText("Save the BORIS project to run animal motion detection.")
+                        return
+                    result = viewer.result
+                    index = next((i for i, r in enumerate(self.segmentation_results) if r["result_id"] == result["result_id"]), None)
+                    if index is None:
+                        self.segmentation_results.append(result)
+                        self.result_picker.addItem(f"{len(self.segmentation_results)}: {', '.join(result['prompts'])} — {Path(result['video_path']).name}")
+                        self.review_btn.setEnabled(True)
+                        index = len(self.segmentation_results)-1
+                    self.result_picker.setCurrentIndex(index)
+                    target = self._review_result(index)
+                    viewer.close()
+                target.hint.setText(target.suggest_behaviors(confirm=False))
+                target.player.play()
+            except Exception as exc:
+                target.hint.setText(str(exc))
+                QMessageBox.warning(target, cfg.programName, str(exc))
+
+        prompt.finished.connect(answered)
+        sink = viewer.video.videoSink()
+        scheduled = False
+
+        def show_prompt(*_):
+            nonlocal scheduled
+            if scheduled:
+                return
+            scheduled = True
+            # Let the first decoded frame paint before asking for consent.
+            QTimer.singleShot(250, viewer, prompt.open)
+
+        sink.videoFrameChanged.connect(lambda frame: show_prompt() if frame.isValid() else None)
+        viewer.player.errorOccurred.connect(show_prompt)
+        if sink.videoFrame().isValid() or viewer.player.error().value:
+            show_prompt()
 
     def _segmentation_failed(self, tc, error):
         self._segmentation_cleanup()
@@ -1095,6 +1172,8 @@ class AIChatPanel(QWidget):
         self.review_windows.append(viewer)
         viewer.destroyed.connect(lambda: self.review_windows.remove(viewer) if viewer in self.review_windows else None)
         viewer.show()
+        viewer.raise_()
+        viewer.activateWindow()
         return viewer
 
     def _on_error(self, err: str):

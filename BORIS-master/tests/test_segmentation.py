@@ -164,6 +164,19 @@ def test_segmentation_controller_has_signals():
     assert hasattr(controller, "failed")
 
 
+def test_controller_preserves_full_result_before_finished_signal():
+    with tempfile.TemporaryDirectory() as tmp:
+        video = Path(tmp) / 'annotated.mp4'
+        video.touch()
+        result = {'output_video': str(video), 'output_dir': tmp, 'track_frame_counts': {'1': 10}}
+        controller = SegmentationController({})
+        received = []
+        controller.finished_result.connect(lambda path: received.append((path, controller.result)))
+        controller._done(result)
+        assert received == [(str(video), result)]
+        assert controller.result is result
+
+
 # --- Main ---
 
 if __name__ == "__main__":
