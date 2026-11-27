@@ -89,9 +89,9 @@ def test_chat_waits_for_segmentation_before_followup(qapp, tmp_path, monkeypatch
     monkeypatch.setattr(seg, 'SegmentationProcess', FakeProcess)
     monkeypatch.setattr(panel, '_request_next', lambda:requests.append(True))
     viewer = object()
-    offered = []
+    started = []
     monkeypatch.setattr(panel, '_review_result', lambda index: reviewed.append(index) or viewer)
-    monkeypatch.setattr(panel, '_offer_ai_motion_detection', offered.append)
+    monkeypatch.setattr(panel, '_start_motion_detection', started.append)
     panel._on_reply({'role':'assistant','tool_calls':[{'id':'segment','function':{'name':'segment_animals','arguments':json.dumps({'animals':['elephant']})}},
                     {'id':'summary','function':{'name':'view_ethogram','arguments':'{}'}}]})
     assert not requests and panel.segmentation_process
@@ -104,7 +104,7 @@ def test_chat_waits_for_segmentation_before_followup(qapp, tmp_path, monkeypatch
     assert [m['tool_call_id'] for m in panel.messages if m['role']=='tool'] == ['segment','summary']
     assert panel.segmentation_results[0]['result_id']=='run1'
     assert reviewed == [0]
-    assert offered == [viewer]
+    assert started == [viewer]
     assert not panel.segmentation_process and panel.review_btn.isEnabled()
     assert len(window.pj[cfg.OBSERVATIONS])==1  # Linked source, but no inferred behavior events.
     assert not next(iter(window.pj[cfg.OBSERVATIONS].values()))[cfg.EVENTS]
@@ -146,37 +146,26 @@ def playable_result(qapp, tmp_path):
     window.deleteLater()
 
 
-@pytest.mark.parametrize('accept', [False, True])
-def test_result_auto_plays_before_motion_consent(qapp, playable_result, monkeypatch, accept):
+def test_result_autoplays_and_starts_motion_detection(qapp, playable_result, monkeypatch):
     from PySide6.QtMultimedia import QMediaPlayer
     from PySide6.QtWidgets import QMessageBox
     from boris.animal_label_review import AnimalLabelReview
     window, panel, result = playable_result
     started = []
 
-    def suggest(viewer, confirm=True):
-        started.append(confirm)
-        viewer.player.pause()
+    def suggest(viewer, confirm=True, auto_details=False):
+        started.append((confirm, auto_details))
         return 'Preparing local crops.'
 
     monkeypatch.setattr(AnimalLabelReview, 'suggest_behaviors', suggest)
     viewer = panel.present_segmentation_result(result)
-    prompt = viewer.findChild(QMessageBox)
-    assert viewer.isVisible() and prompt is not None
-    assert not prompt.isVisible()
-    spin(qapp, prompt.isVisible)
-    assert viewer.video.videoSink().videoFrame().isValid()
+    assert viewer.isVisible()
+    assert viewer.findChild(QMessageBox) is None
+    spin(qapp, lambda: viewer.video.videoSink().videoFrame().isValid())
     assert viewer.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
     assert viewer.player.source().toLocalFile() == result['output_video']
-    assert 'animal motion detection' in prompt.text()
-    assert 'OpenRouter' in prompt.informativeText() and 'charges' in prompt.informativeText()
-    assert prompt.defaultButton() is prompt.button(QMessageBox.StandardButton.No)
-    assert started == []
-    prompt.button(QMessageBox.StandardButton.Yes if accept else QMessageBox.StandardButton.No).click()
-    position = viewer.player.position()
-    spin(qapp, lambda: viewer.player.position() > position)
-    assert started == ([False] if accept else [])
-    assert viewer.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+    assert started == [(False, True)]
+    assert viewer.hint.text() == 'Preparing local crops.'
     assert len(panel.segmentation_results) == panel.result_picker.count() == 1
     assert not window.observationId
     obs = window.pj[cfg.OBSERVATIONS][viewer.session.oid]
@@ -184,45 +173,34 @@ def test_result_auto_plays_before_motion_consent(qapp, playable_result, monkeypa
     assert not obs[cfg.EVENTS]
 
 
-def test_motion_consent_without_api_key_keeps_playback(qapp, playable_result, monkeypatch):
-    from PySide6.QtWidgets import QMessageBox
+def test_motion_detection_without_api_key_keeps_playback(qapp, playable_result, monkeypatch):
     window, panel, result = playable_result
     ai.execute_tool('add_behavior', {'code': 'walk', 'type': cfg.STATE_EVENT, 'description': 'Walking'}, window.pj)
     panel.api_key_input.clear()
-    warnings = []
-    monkeypatch.setattr(QMessageBox, 'warning', lambda parent, title, text: warnings.append(text))
     viewer = panel.present_segmentation_result(result)
-    prompt = viewer.findChild(QMessageBox)
-    spin(qapp, prompt.isVisible)
-    prompt.button(QMessageBox.StandardButton.Yes).click()
-    assert warnings == ['Enter an OpenRouter API key in the AI panel first.']
+    assert viewer.hint.text() == 'Enter an OpenRouter API key in the AI panel first.'
     position = viewer.player.position()
     spin(qapp, lambda: viewer.player.position() > position)
     assert not viewer.action_process and not viewer.suggest_worker
 
 
 def test_unsaved_project_still_plays_result(qapp, playable_result, monkeypatch):
-    from PySide6.QtWidgets import QMessageBox
+    from PySide6.QtMultimedia import QMediaPlayer
     window, panel, result = playable_result
     window.projectFileName = ''
     save_requests = []
     monkeypatch.setattr(window, 'save_project_activated', lambda: save_requests.append(True), raising=False)
     viewer = panel.present_segmentation_result(result)
     try:
-        prompt = viewer.findChild(QMessageBox)
-        spin(qapp, prompt.isVisible)
-        assert viewer.video.videoSink().videoFrame().isValid()
-        prompt.button(QMessageBox.StandardButton.Yes).click()
+        spin(qapp, lambda: viewer.video.videoSink().videoFrame().isValid())
         assert save_requests == [True]
         assert viewer.hint.text() == 'Save the BORIS project to run animal motion detection.'
-        position = viewer.player.position()
-        spin(qapp, lambda: viewer.player.position() > position)
+        assert viewer.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
     finally:
         viewer.close()
 
 
 def test_unsaved_project_can_save_and_start_motion(qapp, playable_result, monkeypatch):
-    from PySide6.QtWidgets import QMessageBox
     from boris.animal_label_review import AnimalLabelReview
     window, panel, result = playable_result
     saved_path = window.projectFileName
@@ -231,17 +209,39 @@ def test_unsaved_project_can_save_and_start_motion(qapp, playable_result, monkey
     monkeypatch.setattr(window, 'save_project_activated',
                         lambda: setattr(window, 'projectFileName', saved_path), raising=False)
     monkeypatch.setattr(AnimalLabelReview, 'suggest_behaviors',
-                        lambda viewer, confirm=True: started.append(confirm) or 'Preparing crops.')
+                        lambda viewer, confirm=True, auto_details=False: started.append((confirm, auto_details)) or 'Preparing crops.')
     viewer = panel.present_segmentation_result(result)
-    prompt = viewer.findChild(QMessageBox)
-    spin(qapp, prompt.isVisible)
-    prompt.button(QMessageBox.StandardButton.Yes).click()
-    assert started == [False]
+    assert started == [(False, True)]
     target = panel.review_windows[0]
     position = target.player.position()
     spin(qapp, lambda: target.player.position() > position)
     assert len(panel.segmentation_results) == panel.result_picker.count() == 1
     assert window.projectFileName == saved_path
+    assert target.isVisible()
+
+
+def test_suggestions_are_shown_in_a_table(qapp, playable_result):
+    window, panel, result = playable_result
+    result['result_id'] = Path(result['output_dir']).name
+    panel.segmentation_results.append(result)
+    viewer = panel._review_result(0)
+    try:
+        viewer._auto_details = True
+        actions = Path(result['output_dir']) / 'actions'
+        actions.mkdir()
+        samples = [{'track_id': 1, 'behavior': 'walk', 'source_time': t, 'description': 'animal moving',
+                    'image': '', 'thumb': '', 'input_tokens': 1, 'output_tokens': 1, 'cost': 0.0}
+                   for t in (0, 1, 2)]
+        manifest = {'output_dir': str(actions), 'sample_seconds': 1, 'track_ids': [1], 'samples': samples}
+        viewer._suggestions_done(samples, manifest, [{'code': 'walk', 'type': cfg.STATE_EVENT}], 'test-model')
+        assert viewer.details is not None and viewer.details.isVisible()
+        assert viewer.details.table.rowCount() == 1
+        headers = [viewer.details.table.horizontalHeaderItem(i).text() for i in range(6)]
+        assert headers == ['Animal (track)', 'Subject', 'Suggested behavior', 'Start (s)', 'End (s)', 'Status']
+        assert viewer.details.table.item(0, 2).text() == 'walk'
+        assert viewer.details.table.item(0, 5).text() == 'pending'
+    finally:
+        viewer.close()
 
 
 def test_observation_button_auto_opens_playing_result(qapp, playable_result, monkeypatch):
@@ -283,19 +283,21 @@ def test_observation_button_auto_opens_playing_result(qapp, playable_result, mon
     monkeypatch.setattr(QInputDialog, 'getText', lambda *args, **kwargs: ('dog', True))
     monkeypatch.setattr(QInputDialog, 'getDouble', lambda *args, **kwargs: (.15, True))
     monkeypatch.setattr(QMessageBox, 'question', lambda *args, **kwargs: QMessageBox.StandardButton.Yes)
+    from boris.animal_label_review import AnimalLabelReview
+    started = []
+    monkeypatch.setattr(AnimalLabelReview, 'suggest_behaviors',
+                        lambda viewer, confirm=True, auto_details=False: started.append((confirm, auto_details)) or 'Preparing crops.')
     main.show()
     try:
         observation_operations.new_observation(main)
         spin(qapp, lambda: bool(panel.review_windows))
         viewer = panel.review_windows[0]
-        prompt = viewer.findChild(QMessageBox)
-        spin(qapp, prompt.isVisible)
+        spin(qapp, lambda: viewer.video.videoSink().videoFrame().isValid())
         assert main.dock_ai_assistant.isVisible() and viewer.isVisible()
-        assert viewer.video.videoSink().videoFrame().isValid()
+        assert viewer.findChild(QMessageBox) is None
+        assert started == [(False, True)]
         assert viewer.player.source().toLocalFile() == result['output_video']
         assert viewer.grab().save(str(Path(result['output_dir']) / 'autoplay-review.png'))
-        assert prompt.grab().save(str(Path(result['output_dir']) / 'motion-consent.png'))
-        prompt.button(QMessageBox.StandardButton.No).click()
         position = viewer.player.position()
         spin(qapp, lambda: viewer.player.position() > position)
         saved = json.loads(Path(main.projectFileName).read_text())

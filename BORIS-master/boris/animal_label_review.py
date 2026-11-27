@@ -104,7 +104,7 @@ class SuggestionDetails(QDialog):
         self.stats.setWordWrap(True)
         layout.addWidget(self.stats)
         self.table = QTableWidget(0,7)
-        self.table.setHorizontalHeaderLabels(['Track','Subject','Suggested behavior','Source start','Source end','Status','Model saw'])
+        self.table.setHorizontalHeaderLabels(['Animal (track)','Subject','Suggested behavior','Start (s)','End (s)','Status','Model saw'])
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
@@ -241,6 +241,7 @@ class AnimalLabelReview(VideoReview):
         for item in [self.undo_btn,self.open_boris,self.export_mode,self.export_btn,self.cancel_export_btn]: row.addWidget(item)
         layout.addLayout(row)
         self.details = None
+        self._auto_details = False
         self._ai_items, self._ai_mapping, self._shown_suggestion = [], {}, None
         card = QFrame()
         card.setStyleSheet('QFrame{background:#f3f7f3; border:1px solid #cfe0cf; border-radius:6px;}')
@@ -537,8 +538,9 @@ class AnimalLabelReview(VideoReview):
         if current:
             self.accept_rows([current[0]])
 
-    def suggest_behaviors(self, confirm=True):
+    def suggest_behaviors(self, confirm=True, auto_details=False):
         """Start crops → VLM → merged intervals. Returns a status line; raises when nothing starts."""
+        self._auto_details = auto_details
         if self.action_process or self.suggest_worker:
             raise ValueError('AI behavior suggestions are already running for this result.')
         if self.pending_state:
@@ -604,6 +606,8 @@ class AnimalLabelReview(VideoReview):
             self.refresh()
             pending = sum(i['status']=='pending' for i in items)
             self.hint.setText(f"{pending} AI suggestions ready. Nothing is logged until you accept; press Details… to review them.")
+            if self._auto_details and items:
+                self.open_details()
         except Exception as exc:
             self.hint.setText(f'Could not save AI suggestions: {exc}')
             self.update_buttons()

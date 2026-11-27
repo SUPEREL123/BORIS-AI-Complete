@@ -146,6 +146,9 @@ def close_observation(self):
 
         if self.MPV_IPC_MODE:
             self.main_window_activation_timer.stop()
+            ipc_mpv_timer = getattr(self, "ipc_mpv_timer", None)
+            if ipc_mpv_timer is not None:
+                ipc_mpv_timer.stop()
 
         observation_files = self.pj[cfg.OBSERVATIONS][self.observationId][cfg.FILE]
         for i, player_dock in enumerate(self.dw_player):
@@ -1415,6 +1418,12 @@ def initialize_new_media_observation(self) -> bool:
     """
 
     logger.debug("function: initialize new observation for media file(s)")
+
+    # A previous observation may still own polling timers; leaving them alive
+    # would poll the player several times per tick.
+    for timer in (getattr(self, "main_window_activation_timer", None), getattr(self, "ipc_mpv_timer", None)):
+        if timer is not None:
+            timer.stop()
 
     for dw in (self.dwEthogram, self.dwSubjects, self.dwEvents, self.dw_info):
         dw.setVisible(True)

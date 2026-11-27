@@ -23,7 +23,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QThread, QTimer, Signal
+from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import (
     QDragEnterEvent,
     QDropEvent,
@@ -41,7 +41,6 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QListWidget,
     QListWidgetItem,
-    QMessageBox,
     QPushButton,
     QTextEdit,
     QVBoxLayout,
@@ -1074,67 +1073,32 @@ class AIChatPanel(QWidget):
             viewer.show()
             viewer.raise_()
             viewer.activateWindow()
-        self._offer_ai_motion_detection(viewer)
+        self._start_motion_detection(viewer)
         return viewer
 
-    def _offer_ai_motion_detection(self, viewer):
-        from .animal_actions import DEFAULT_VLM_MODEL
-
-        model = os.environ.get("BORIS_VLM_MODEL", DEFAULT_VLM_MODEL)
-        prompt = QMessageBox(viewer)
-        prompt.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        prompt.setWindowTitle("Animal motion detection")
-        prompt.setText("Segmentation complete.\n\nDo you want to start animal motion detection now?")
-        prompt.setInformativeText(
-            f"About one cropped image per second per tracked animal is sent to {model} "
-            "through OpenRouter; provider charges apply. Suggestions become BORIS events "
-            "only after you accept them."
-        )
-        prompt.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
-        prompt.setDefaultButton(QMessageBox.StandardButton.No)
-
-        def answered(answer):
-            if answer != QMessageBox.StandardButton.Yes:
-                viewer.hint.setText('Animal motion detection skipped. Use "Suggest behaviors (AI)" later.')
-                return
-            target = viewer
-            try:
-                if not hasattr(target, "suggest_behaviors"):
-                    if not self.ensure_project():
-                        viewer.hint.setText("Save the BORIS project to run animal motion detection.")
-                        return
-                    result = viewer.result
-                    index = next((i for i, r in enumerate(self.segmentation_results) if r["result_id"] == result["result_id"]), None)
-                    if index is None:
-                        self.segmentation_results.append(result)
-                        self.result_picker.addItem(f"{len(self.segmentation_results)}: {', '.join(result['prompts'])} — {Path(result['video_path']).name}")
-                        self.review_btn.setEnabled(True)
-                        index = len(self.segmentation_results)-1
-                    self.result_picker.setCurrentIndex(index)
-                    target = self._review_result(index)
-                    viewer.close()
-                target.hint.setText(target.suggest_behaviors(confirm=False))
-                target.player.play()
-            except Exception as exc:
-                target.hint.setText(str(exc))
-                QMessageBox.warning(target, cfg.programName, str(exc))
-
-        prompt.finished.connect(answered)
-        sink = viewer.video.videoSink()
-        scheduled = False
-
-        def show_prompt(*_):
-            nonlocal scheduled
-            if scheduled:
-                return
-            scheduled = True
-            # Let the first decoded frame paint before asking for consent.
-            QTimer.singleShot(250, viewer, prompt.open)
-
-        sink.videoFrameChanged.connect(lambda frame: show_prompt() if frame.isValid() else None)
-        viewer.player.errorOccurred.connect(show_prompt)
-        if sink.videoFrame().isValid() or viewer.player.error().value:
-            show_prompt()
+    def _start_motion_detection(self, viewer):
+        """Run AI behavior suggestions right after segmentation and show the table when ready."""
+        target = viewer
+        try:
+            if not hasattr(target, "suggest_behaviors"):
+                if not self.ensure_project():
+                    viewer.hint.setText("Save the BORIS project to run animal motion detection.")
+                    return
+                result = viewer.result
+                index = next((i for i, r in enumerate(self.segmentation_results) if r["result_id"] == result["result_id"]), None)
+                if index is None:
+                    self.segmentation_results.append(result)
+                    self.result_picker.addItem(f"{len(self.segmentation_results)}: {', '.join(result['prompts'])} — {Path(result['video_path']).name}")
+                    self.review_btn.setEnabled(True)
+                    index = len(self.segmentation_results)-1
+                self.result_picker.setCurrentIndex(index)
+                target = self._review_result(index)
+                viewer.close()
+            target.hint.setText(target.suggest_behaviors(confirm=False, auto_details=True))
+            target.player.play()
+        except Exception as exc:
+            target.hint.setText(str(exc))
+            target.player.play()
 
     def _segmentation_failed(self, tc, error):
         self._segmentation_cleanup()

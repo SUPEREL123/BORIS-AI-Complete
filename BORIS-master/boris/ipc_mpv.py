@@ -46,7 +46,7 @@ class IPC_MPV:
         # print(f"{parent=}")
         self.socket_path = socket_path
         self.process = None
-        # self.sock = None
+        self._reported: set = set()
         self.init_mpv()
         # self.init_socket()
 
@@ -75,8 +75,9 @@ class IPC_MPV:
                 "--input-default-bindings=no",
                 "--input-vo-keyboard=no",
             ],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            # mpv's own output is never read; an unread pipe can fill up and stall the player.
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
         )
 
     @staticmethod
@@ -98,6 +99,13 @@ class IPC_MPV:
             "or add it to the PATH, then restart BORIS."
         )
 
+    def _report_once(self, key: str, message: str, level=logging.WARNING):
+        """Report a recurring condition once; polling must never flood the console."""
+        if key in self._reported:
+            return
+        self._reported.add(key)
+        logging.log(level, message)
+
     def send_command(self, command):
         """
         Send a JSON command to the mpv IPC server.
@@ -117,16 +125,23 @@ class IPC_MPV:
                 # print(f"{response=}")
                 # Parse the response as JSON
                 response_data = json.loads(response.decode("utf-8"))
+                error = response_data.get("error")
                 # Properties like eof-reached are unavailable while mpv is idle;
                 # polling them is expected and must not flood the console.
-                if response_data["error"] not in ("success", "property unavailable"):
-                    logging.warning(f"send command: {command} response data: {response_data}")
+                if error not in ("success", "property unavailable"):
+                    self._report_once(
+                        f"command:{error}",
+                        f"send command: {command} response data: {response_data}",
+                    )
+                # The player answered: a previous socket failure is over.
+                self._reported.discard("socket-missing")
+                self._reported.discard("socket-error")
                 # Return the 'data' field which contains the playback position
                 return response_data.get("data")
         except FileNotFoundError:
-            logger.critical("Error: Socket file not found.")
+            self._report_once("socket-missing", "Error: Socket file not found.", logging.CRITICAL)
         except Exception as e:
-            logger.critical(f"An error occurred: {e}")
+            self._report_once("socket-error", f"An error occurred: {e}", logging.CRITICAL)
         return None
 
     @property
