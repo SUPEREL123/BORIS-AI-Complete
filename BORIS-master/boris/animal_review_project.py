@@ -142,7 +142,7 @@ class ReviewSession:
         execute_tool('add_behavior', {'code': code.strip(), 'type': kind, 'description': code.strip()}, candidate)
         persist(self.window, candidate)
 
-    def save_label(self, track_id, behavior, start, end=None):
+    def save_label(self, track_id, behavior, start, end=None, suggestion=None):
         """Commit paired state boundaries together so no half-state reaches disk."""
         self.check()
         tid = str(track_id)
@@ -181,31 +181,68 @@ class ReviewSession:
         rounded = [round(t, 3) for t in times]
         if is_state and rounded[1] <= rounded[0]:
             raise ValueError('Choose a longer interval (at least one millisecond).')
+        record = obs[REVIEW_KEY][self.rid]
+        comment = f'Human label; YOLOE track {tid}; result {self.rid}'
+        if suggestion is not None:
+            run = record.get('ai_action_suggestions') or {}
+            if not 0 <= suggestion < len(run.get('items', [])) or run['items'][suggestion]['status'] != 'pending':
+                raise ValueError('That suggestion is no longer pending.')
+            run['items'][suggestion]['status'] = 'accepted'
+            comment = f"AI-suggested ({run['model']}), human-accepted; YOLOE track {tid}; result {self.rid}"
         for t in rounded:
             if any(abs(float(e[0])-t) < .0005 and e[1] == subject and e[2] == behavior for e in events):
                 raise ValueError('That event is already labeled.')
-            comment = f'Human label; YOLOE track {tid}; result {self.rid}'
             events.append([t, subject, behavior, '', comment, round(t * self.result.get('source_fps', self.result['fps']))])
         events.sort(key=lambda e: float(e[0]))
-        obs[REVIEW_KEY][self.rid]['human_labels'].append({'subject': subject, 'track_id': tid, 'behavior': behavior, 'start': rounded[0], 'end': rounded[-1] if is_state else None})
+        label = {'subject': subject, 'track_id': tid, 'behavior': behavior, 'start': rounded[0], 'end': rounded[-1] if is_state else None, 'comment': comment}
+        if suggestion is not None:
+            label['suggestion'] = [record['ai_action_suggestions']['run_id'], suggestion]
+        record['human_labels'].append(label)
         persist(self.window, candidate)
         return subject
+
+    def store_suggestions(self, run):
+        self.check()
+        candidate = copy.deepcopy(self.window.pj)
+        candidate[cfg.OBSERVATIONS][self.oid][REVIEW_KEY][self.rid]['ai_action_suggestions'] = run
+        persist(self.window, candidate)
+
+    def accept_suggestion(self, index):
+        item = (self.record.get('ai_action_suggestions') or {}).get('items', [])[index]
+        if item['status'] == 'unknown':
+            raise ValueError('The model could not match this to the ethogram. Label it manually if needed.')
+        if item['status'] != 'pending':
+            raise ValueError('That suggestion is no longer pending.')
+        return self.save_label(item['track_id'], item['behavior'], item['start'], item['end'], suggestion=index)
+
+    def reject_suggestion(self, index):
+        self.check()
+        candidate = copy.deepcopy(self.window.pj)
+        item = candidate[cfg.OBSERVATIONS][self.oid][REVIEW_KEY][self.rid]['ai_action_suggestions']['items'][index]
+        if item['status'] not in ('pending', 'unknown'):
+            raise ValueError('Only pending suggestions can be rejected.')
+        item['status'] = 'rejected'
+        persist(self.window, candidate)
 
     def undo_last(self):
         self.check()
         candidate = copy.deepcopy(self.window.pj)
         obs = candidate[cfg.OBSERVATIONS][self.oid]
-        labels = obs[REVIEW_KEY][self.rid]['human_labels']
+        record = obs[REVIEW_KEY][self.rid]
+        labels = record['human_labels']
         if not labels:
             raise ValueError('No labels from this review to undo.')
         label = labels.pop()
         times = [label['start']] + ([label['end']] if label['end'] is not None else [])
-        comment = f"Human label; YOLOE track {label['track_id']}; result {self.rid}"
+        comment = label.get('comment', f"Human label; YOLOE track {label['track_id']}; result {self.rid}")
         rows = [e for e in obs[cfg.EVENTS] if e[1] == label['subject'] and e[2] == label['behavior'] and e[4] == comment and any(abs(float(e[0])-t)<.0005 for t in times)]
         if len(rows) != len(times):
             raise ValueError('This label was edited elsewhere. Use the BORIS event editor to change it.')
         for row in rows:
             obs[cfg.EVENTS].remove(row)
+        run = record.get('ai_action_suggestions') or {}
+        if label.get('suggestion') and label['suggestion'][0] == run.get('run_id'):
+            run['items'][label['suggestion'][1]]['status'] = 'pending'
         persist(self.window,candidate)
 
     def export_job(self, subject, masked=False):
@@ -216,3 +253,13 @@ class ReviewSession:
             raise ValueError('Assign one or more tracks to this subject before exporting.')
         return {'operation':'extract', 'result': copy.deepcopy(self.result), 'subject':subject, 'track_ids':ids,
                 'masked':masked, 'output_dir':str(Path(self.result['output_dir'])/'individuals'/uuid.uuid4().hex)}
+
+    def action_job(self, max_crops=200):
+        """Assigned tracks if any, else every track; crops stay local in the result folder."""
+        import uuid
+        self.check()
+        ids = sorted({int(t) for t in self.record['track_subjects']} or {int(t) for t in self.result.get('track_frame_counts', {})})
+        if not ids:
+            raise ValueError('This result has no track IDs to describe. Re-run segmentation with tracking on.')
+        return {'operation':'action_crops', 'result': copy.deepcopy(self.result), 'track_ids':ids, 'sample_seconds':1,
+                'max_crops':max_crops, 'output_dir':str(Path(self.result['output_dir'])/'actions'/uuid.uuid4().hex)}

@@ -183,6 +183,9 @@ if __name__ == '__main__':
         if job.get('operation') == 'extract':
             from animal_extract import extract_individual
             extract_individual(job, emit, check_cancelled)
+        elif job.get('operation') == 'action_crops':
+            from animal_actions import prepare_action_crops
+            prepare_action_crops(job, emit, check_cancelled)
         else:
             run_job(job)
     except Exception as exc:

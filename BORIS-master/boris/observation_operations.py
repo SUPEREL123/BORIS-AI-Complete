@@ -1310,6 +1310,10 @@ def new_observation(self, mode: str = cfg.NEW, obsId: str = "") -> None:
                     observationWindow.twVideo1.item(row, cfg.MEDIA_FILE_PATH_IDX).text()
                 ] = observationWindow.twVideo1.cellWidget(row, cfg.PLAYER_DISPLAY_IDX).currentText()
 
+        # Persist the observation right away so it is not lost when BORIS closes.
+        if self.projectFileName:
+            self.save_project_json(self.projectFileName)
+
         if rv == 1:  # save
             self.observationId = ""
             menu_options.update_menu(self)
@@ -1478,6 +1482,13 @@ def initialize_new_media_observation(self) -> bool:
 
         if i == 0:  # first player
             p0 = player_dock_widget.DW_player(0, self)
+            if p0.player is None:
+                QMessageBox.critical(
+                    self,
+                    cfg.programName,
+                    f"Could not start the video player: {p0.player_error}",
+                )
+                return False
 
             if not self.MPV_IPC_MODE:
 
@@ -1539,6 +1550,13 @@ def initialize_new_media_observation(self) -> bool:
 
         if i == 1:  # second player
             p1 = player_dock_widget.DW_player(1, self)
+            if p1.player is None:
+                QMessageBox.critical(
+                    self,
+                    cfg.programName,
+                    f"Could not start the video player: {p1.player_error}",
+                )
+                return False
 
             if not self.MPV_IPC_MODE:
 
@@ -1590,6 +1608,13 @@ def initialize_new_media_observation(self) -> bool:
 
         if i == 2:
             p2 = player_dock_widget.DW_player(2, self)
+            if p2.player is None:
+                QMessageBox.critical(
+                    self,
+                    cfg.programName,
+                    f"Could not start the video player: {p2.player_error}",
+                )
+                return False
 
             if not self.MPV_IPC_MODE:
 
@@ -1641,6 +1666,13 @@ def initialize_new_media_observation(self) -> bool:
 
         if i == 3:
             p3 = player_dock_widget.DW_player(3, self)
+            if p3.player is None:
+                QMessageBox.critical(
+                    self,
+                    cfg.programName,
+                    f"Could not start the video player: {p3.player_error}",
+                )
+                return False
 
             if not self.MPV_IPC_MODE:
 
@@ -1692,6 +1724,13 @@ def initialize_new_media_observation(self) -> bool:
 
         if i == 4:
             p4 = player_dock_widget.DW_player(4, self)
+            if p4.player is None:
+                QMessageBox.critical(
+                    self,
+                    cfg.programName,
+                    f"Could not start the video player: {p4.player_error}",
+                )
+                return False
 
             if not self.MPV_IPC_MODE:
 
@@ -1743,6 +1782,13 @@ def initialize_new_media_observation(self) -> bool:
 
         if i == 5:
             p5 = player_dock_widget.DW_player(5, self)
+            if p5.player is None:
+                QMessageBox.critical(
+                    self,
+                    cfg.programName,
+                    f"Could not start the video player: {p5.player_error}",
+                )
+                return False
 
             if not self.MPV_IPC_MODE:
 
@@ -1794,6 +1840,13 @@ def initialize_new_media_observation(self) -> bool:
 
         if i == 6:
             p6 = player_dock_widget.DW_player(6, self)
+            if p6.player is None:
+                QMessageBox.critical(
+                    self,
+                    cfg.programName,
+                    f"Could not start the video player: {p6.player_error}",
+                )
+                return False
             if not self.MPV_IPC_MODE:
 
                 @p6.player.on_key_press("MBTN_LEFT")
@@ -1844,6 +1897,13 @@ def initialize_new_media_observation(self) -> bool:
 
         if i == 7:
             p7 = player_dock_widget.DW_player(7, self)
+            if p7.player is None:
+                QMessageBox.critical(
+                    self,
+                    cfg.programName,
+                    f"Could not start the video player: {p7.player_error}",
+                )
+                return False
 
             if not self.MPV_IPC_MODE:
 

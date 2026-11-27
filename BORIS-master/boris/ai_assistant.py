@@ -71,13 +71,16 @@ SYSTEM_PROMPT = (
     "(duration, not end time). The segment tool waits until the output is ready and opens "
     "a review player. For replaying an existing result, call review_segmentation, not segment_animals. "
     "The review player lets the human assign track IDs to subjects and manually label behavior; do not claim labels were auto-inferred. "
-    "This feature supports animal segmentation and track IDs only; do not promise action "
-    "recognition or send action phrases as animal categories. YOLOE masks are not BORIS "
+    "Never send action phrases as animal categories to segment_animals. When the user asks what the tracked animals are doing, "
+    "or to suggest/detect behaviors or actions after segmentation, call suggest_animal_behaviors: a vision model proposes "
+    "ethogram behaviors per track from cropped frames, and the human accepts or rejects each one in the review window. "
+    "Suggestions are not BORIS events until a human accepts them; never say they were logged, and never log them yourself with log_event. "
+    "The project needs Point/State behaviors first. YOLOE masks are not BORIS "
     "behavior events; never auto-log them. Track IDs may fragment or switch, and track "
     "count does not mean unique animal count. Cite the returned result ID and concise "
     "outcome after completion. If a job is cancelled or fails, do not retry unless the user asks. "
     "Chat sees metadata and results, not the video pixels. "
-    "Video inference is local; no video upload is needed. Playback/coding of BORIS "
+    "Segmentation is local; only suggest_animal_behaviors sends cropped frames to the vision model, after the user confirms. Playback/coding of BORIS "
     "observations is controlled by its Observations menu. Keep replies concise."
 )
 
@@ -275,7 +278,11 @@ TOOLS.extend([
         }, "required": ["animals"]}}},
     {"type": "function", "function": {
         "name": "review_segmentation", "description": "Open an existing segmentation result in the review player without rerunning YOLOE.",
-        "parameters": {"type": "object", "properties": {"result_id": {"type": "string", "description": "Result ID from segmentation_results; omit to open latest"}}}}}
+        "parameters": {"type": "object", "properties": {"result_id": {"type": "string", "description": "Result ID from segmentation_results; omit to open latest"}}}}},
+    {"type": "function", "function": {
+        "name": "suggest_animal_behaviors",
+        "description": "After segmentation, ask a vision model which ethogram behavior each tracked animal shows (about one crop per second per track; assigned tracks only if any are assigned). Opens the review window and asks the user to confirm sending crops. Suggestions are shown there for human Accept/Reject; nothing is logged automatically. Returns when the job starts.",
+        "parameters": {"type": "object", "properties": {"result_id": {"type": "string", "description": "Result ID from segmentation_results; omit for the latest"}}}}}
 ])
 
 
@@ -981,11 +988,14 @@ class AIChatPanel(QWidget):
                         lambda error, call=tc: self._segmentation_failed(call, error), self)
                     self.segmentation_process.launch()
                     return  # Continue the tool queue only after the video job completes.
-                if name == "review_segmentation":
+                if name in ("review_segmentation", "suggest_animal_behaviors"):
                     rid = args.get("result_id")
                     idx = next((i for i, r in enumerate(self.segmentation_results) if r["result_id"] == rid), -1) if rid else len(self.segmentation_results)-1
-                    self._review_result(idx)
-                    result = "Opened review for " + self.segmentation_results[idx]["result_id"]
+                    viewer = self._review_result(idx)
+                    if name == "review_segmentation":
+                        result = "Opened review for " + self.segmentation_results[idx]["result_id"]
+                    else:
+                        result = viewer.suggest_behaviors() + " Not logged; the user reviews each suggestion."
                 else:
                     if self._reply_stale or self.parent_window.pj is not self._project_ref or self.parent_window.pj != self._project_snapshot:
                         raise ValueError("Project changed while AI was thinking; request again on the current project")
@@ -1080,11 +1090,12 @@ class AIChatPanel(QWidget):
                 existing.show()
                 existing.raise_()
                 existing.activateWindow()
-                return
+                return existing
         viewer = AnimalLabelReview(result, self)
         self.review_windows.append(viewer)
         viewer.destroyed.connect(lambda: self.review_windows.remove(viewer) if viewer in self.review_windows else None)
         viewer.show()
+        return viewer
 
     def _on_error(self, err: str):
         self._append_history("AI", f"[error] {err}")

@@ -22,6 +22,8 @@ This file is part of BORIS.
 
 import json
 import logging
+import os
+import shutil
 import socket
 import subprocess
 
@@ -54,9 +56,15 @@ class IPC_MPV:
         """
         logger.info("Start mpv ipc process")
         # print(f"{self.winId()=}")
+        binary = self.find_mpv_binary()
+        # A socket left over from a previous run would stop mpv from binding.
+        try:
+            os.unlink(self.socket_path)
+        except OSError:
+            pass
         self.process = subprocess.Popen(
             [
-                "mpv",
+                binary,
                 "--ontop",
                 "--no-border",
                 "--osc=no",  # no on screen commands
@@ -69,6 +77,25 @@ class IPC_MPV:
             ],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
+        )
+
+    @staticmethod
+    def find_mpv_binary() -> str:
+        """
+        Locate the mpv executable.
+
+        The GUI may be started without a login shell PATH, so the usual
+        installation directories are checked as well.
+        """
+        found = shutil.which("mpv")
+        if found:
+            return found
+        for candidate in ("/opt/homebrew/bin/mpv", "/usr/local/bin/mpv", "/usr/bin/mpv"):
+            if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+                return candidate
+        raise OSError(
+            "The mpv player was not found. Install it with 'brew install mpv' "
+            "or add it to the PATH, then restart BORIS."
         )
 
     def send_command(self, command):

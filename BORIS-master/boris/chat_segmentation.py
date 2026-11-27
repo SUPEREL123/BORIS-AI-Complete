@@ -152,7 +152,7 @@ class SegmentationProcess(QProcess):
         self.kill_timer.stop()
         if self.cancelled or code != 0 or not self.result:
             self._finish_error(self.failure or ('Segmentation cancelled.' if self.cancelled else 'YOLOE failed. Install the isolated inference dependencies listed in AI_CHAT.md.'))
-        elif not Path(self.result.get('output_video', '')).is_file():
+        elif not Path(self.result.get('output_video') or self.result.get('manifest') or '').is_file():
             self._finish_error('The job finished without a playable output file.')
         else:
             self.terminal = True

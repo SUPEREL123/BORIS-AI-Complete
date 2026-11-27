@@ -1,22 +1,19 @@
 """
-YOLOE video segmentation integration for BORIS.
+YOLOE video segmentation for BORIS.
 
-Provides a background worker that runs YOLOE segmentation on a video file
-without blocking the BORIS UI. The worker emits progress signals so the
-caller can update a progress dialog.
-
-The actual YOLOE inference is delegated to the existing
-``BORIS_ai_agent.panda_segmentation`` module so we don't duplicate the
-model-loading / prediction logic.
+Inference never runs inside the GUI process: the heavy ML stack (torch,
+ultralytics) is executed by a separate interpreter through
+``chat_segmentation_runner``. A crash or a native failure in the ML stack can
+therefore no longer take the BORIS window down with it.
 """
 
 import logging
 import subprocess
 import sys
-import traceback
+import uuid
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QThread, Signal
+from PySide6.QtCore import QObject, Signal
 
 from . import config as cfg
 
@@ -28,6 +25,8 @@ DEFAULT_MODEL_PATH = (
     / "BORIS_ai_agent"
     / cfg.YOLOE_DEFAULT_MODEL_FILENAME
 )
+
+DEFAULT_REMOTE_MODEL = "yoloe-26s-seg.pt"
 
 
 def open_in_file_manager(path: str | Path) -> bool:
@@ -51,7 +50,7 @@ def open_in_file_manager(path: str | Path) -> bool:
         elif sys.platform.startswith("linux"):
             subprocess.Popen(["xdg-open", str(path)])
         elif sys.platform.startswith("win"):
-            subprocess.Popen(["explorer", str(path)])
+            subprocess.Popen(["os.startfile", str(path)])
         else:
             logger.warning(f"Unsupported platform for open_in_file_manager: {sys.platform}")
             return False
@@ -61,305 +60,245 @@ def open_in_file_manager(path: str | Path) -> bool:
         return False
 
 
-class SegmentationWorker(QObject):
+def inference_runtime() -> tuple[str, str]:
     """
-    Background worker that runs YOLOE segmentation on a single video.
+    Return (python executable, working directory) of the isolated runtime.
 
-    Signals
-    -------
-    progress(int, str)
-        Emitted periodically with (percent, message). Percent is 0-100.
-    finished(str)
-        Emitted on success with the path to the segmented output video.
-    failed(str)
-        Emitted on failure with an error message.
+    The working directory holds the YOLOE text encoder and model cache.
+    """
+    from .chat_segmentation import inference_runtime as runtime
+
+    return runtime()
+
+
+def check_inference_runtime() -> tuple[bool, str]:
+    """
+    Check that the isolated interpreter can import the ML stack.
+
+    The check runs in a separate process so the GUI process never imports
+    torch or ultralytics.
+
+    Returns:
+        tuple[bool, str]: (ok, error message)
+    """
+    try:
+        python, _ = inference_runtime()
+    except Exception as exc:  # noqa: BLE001
+        return False, str(exc)
+    try:
+        completed = subprocess.run(
+            [python, "-c", "import ultralytics, cv2, torch"],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+    except Exception as exc:  # noqa: BLE001
+        return False, f"Could not run the inference environment: {exc}"
+    if completed.returncode != 0:
+        return False, (
+            "The YOLOE inference environment is incomplete.\n\n"
+            f"Interpreter: {python}\n\n"
+            "Install the inference dependencies in that environment:\n"
+            "    uv pip install --python <interpreter> 'ultralytics>=8.4.0' pip 'lap>=0.5.12' scipy"
+        )
+    return True, ""
+
+
+def build_job(
+    video_path: str | Path,
+    classes: list[str],
+    conf: float | None = None,
+    model_path: str | Path | None = None,
+    output_dir: str | Path | None = None,
+) -> dict:
+    """
+    Build a job for the isolated segmentation runner.
+
+    Args:
+        video_path: local video file to segment
+        classes: object prompts for YOLOE
+        conf: detection confidence
+        model_path: YOLOE model file (absolute path or ultralytics model name)
+        output_dir: fresh directory for the run outputs
+    """
+    prompts = [str(c).strip() for c in classes if str(c).strip()]
+    if not prompts:
+        raise ValueError("Choose at least one animal class to detect.")
+    if model_path:
+        model = str(model_path)
+    elif DEFAULT_MODEL_PATH.is_file():
+        model = str(DEFAULT_MODEL_PATH)
+    else:
+        model = DEFAULT_REMOTE_MODEL
+    return {
+        "video_path": str(Path(video_path).expanduser().resolve()),
+        "prompts": prompts,
+        "confidence": conf if conf is not None else cfg.YOLOE_DEFAULT_CONFIDENCE,
+        "start_seconds": 0,
+        "max_seconds": 0,
+        "track": True,
+        "output_fps": 15,
+        "model_path": model,
+        "output_dir": str(output_dir) if output_dir else "",
+    }
+
+
+def run_directory(project_dir: str | Path, name: str) -> Path:
+    """Fresh output directory for one segmentation run."""
+    safe = "".join(c if c.isalnum() or c in ("-", "_", ".") else "_" for c in name)
+    return Path(project_dir) / cfg.YOLOE_OUTPUT_SUBDIR / f"{safe}_{uuid.uuid4().hex[:6]}"
+
+
+def estimate_total_frames(video_path: str | Path) -> int:
+    """Best-effort frame count using ffprobe; 0 when unknown."""
+    try:
+        import json
+
+        cmd = [
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-count_frames",
+            "-show_entries",
+            "stream=nb_read_frames,duration,r_frame_rate",
+            "-of",
+            "json",
+            str(video_path),
+        ]
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+        data = json.loads(out.stdout or "{}")
+        stream = (data.get("streams") or [{}])[0]
+        if "nb_read_frames" in stream:
+            return int(stream["nb_read_frames"])
+        duration = float(stream.get("duration", 0) or 0)
+        rate = stream.get("r_frame_rate", "0/1")
+        num, den = rate.split("/")
+        fps = float(num) / float(den) if float(den) else 0.0
+        return int(duration * fps)
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+class SegmentationController(QObject):
+    """
+    Runs one segmentation job in the isolated runtime.
+
+    Signals:
+        progress(int, str): percentage and message
+        finished_result(str): absolute path of the produced video
+        failed(str): error message
     """
 
     progress = Signal(int, str)
-    finished = Signal(str)
+    finished_result = Signal(str)
     failed = Signal(str)
 
-    def __init__(
-        self,
-        video_path: str,
-        output_path: str,
-        classes: list[str],
-        model_path: str | None = None,
-        conf: float | None = None,
-    ):
-        super().__init__()
-        self.video_path = Path(video_path)
-        self.output_path = Path(output_path)
-        self.classes = classes
-        self.model_path = Path(model_path) if model_path else DEFAULT_MODEL_PATH
-        self.conf = conf if conf is not None else cfg.YOLOE_DEFAULT_CONFIDENCE
-        self._cancelled = False
+    def __init__(self, job: dict, parent=None):
+        super().__init__(parent)
+        self.job = job
+        self._process = None
+
+    def start(self):
+        from .chat_segmentation import SegmentationProcess
+
+        ok, message = check_inference_runtime()
+        if not ok:
+            self.failed.emit(message)
+            return
+        self._process = SegmentationProcess(
+            self.job,
+            self.progress.emit,
+            self._done,
+            self.failed.emit,
+            self,
+        )
+        self._process.launch()
+
+    def _done(self, result: dict):
+        video = result.get("output_video")
+        if not video or not Path(video).is_file():
+            self.failed.emit("Segmentation finished without a playable output file.")
+            return
+        self.finished_result.emit(str(video))
 
     def cancel(self):
-        """Request cancellation. The worker checks this flag between frames."""
-        self._cancelled = True
-
-    def run(self):
-        """Execute the segmentation. Emits progress / finished / failed."""
-        try:
-            if not self.video_path.exists():
-                self.failed.emit(f"Video file not found: {self.video_path}")
-                return
-
-            if not self.model_path.exists():
-                self.failed.emit(f"Model file not found: {self.model_path}")
-                return
-
-            self.output_path.parent.mkdir(parents=True, exist_ok=True)
-
-            self.progress.emit(5, f"Loading YOLOE model from {self.model_path.name}...")
-
-            # Import here so the GUI starts fast and ultralytics is only
-            # loaded when the user actually triggers segmentation.
-            try:
-                from ultralytics import YOLOE  # type: ignore
-            except ImportError as exc:
-                self.failed.emit(
-                    "The 'ultralytics' package is required for segmentation but is not installed.\n\n"
-                    "Install it with:\n"
-                    "    pip install ultralytics\n\n"
-                    f"Details: {exc}"
-                )
-                return
-
-            model = YOLOE(str(self.model_path))
-            model.set_classes(self.classes)
-
-            self.progress.emit(15, f"Detecting classes: {', '.join(self.classes)}")
-            self.progress.emit(20, f"Processing video: {self.video_path.name}")
-
-            # Estimate total frames from the video for progress reporting.
-            total_frames = self._estimate_total_frames()
-            if total_frames > 0:
-                self.progress.emit(20, f"Processing {total_frames} frames...")
-            frame_idx = 0
-
-            # Run prediction. We use stream=True so we can report progress
-            # frame-by-frame and honour cancellation.
-            results = model.predict(
-                source=str(self.video_path),
-                stream=True,
-                save=True,
-                project=str(self.output_path.parent),
-                name=self.output_path.parent.name,
-                exist_ok=True,
-                conf=self.conf,
-                verbose=False,
-            )
-
-            for r in results:
-                if self._cancelled:
-                    self.failed.emit("Segmentation cancelled by user.")
-                    return
-
-                frame_idx += 1
-                if total_frames > 0:
-                    pct = 20 + int(75 * frame_idx / total_frames)
-                    self.progress.emit(min(pct, 95), f"Processing frame {frame_idx}/{total_frames}")
-                else:
-                    # No frame count available; just show a running counter.
-                    self.progress.emit(min(20 + frame_idx // 10, 95), f"Processing frame {frame_idx}...")
-
-            if self._cancelled:
-                self.failed.emit("Segmentation cancelled by user.")
-                return
-
-            # YOLOE writes the output to <project>/<name>/<video_stem>.avi
-            # by default. Resolve the actual output path.
-            actual_output = self._resolve_output_path()
-            if actual_output is None:
-                self.failed.emit("Segmentation finished but output file was not found.")
-                return
-
-            self.progress.emit(100, f"Done. Output: {actual_output}")
-            self.finished.emit(str(actual_output))
-
-        except Exception as exc:  # noqa: BLE001
-            logger.exception("Segmentation worker failed")
-            self.failed.emit(f"{exc}\n\n{traceback.format_exc()}")
-
-    def _estimate_total_frames(self) -> int:
-        """Best-effort estimate of total frames using ffprobe."""
-        try:
-            import json
-            import subprocess
-
-            cmd = [
-                "ffprobe",
-                "-v",
-                "error",
-                "-select_streams",
-                "v:0",
-                "-count_frames",
-                "-show_entries",
-                "stream=nb_read_frames,duration,r_frame_rate",
-                "-of",
-                "json",
-                str(self.video_path),
-            ]
-            out = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
-            data = json.loads(out.stdout or "{}")
-            stream = (data.get("streams") or [{}])[0]
-            if "nb_read_frames" in stream:
-                return int(stream["nb_read_frames"])
-            # Fallback: duration * fps
-            duration = float(stream.get("duration", 0) or 0)
-            rate = stream.get("r_frame_rate", "0/1")
-            num, den = rate.split("/")
-            fps = float(num) / float(den) if float(den) else 0.0
-            return int(duration * fps)
-        except Exception:  # noqa: BLE001
-            return 0
-
-    def _resolve_output_path(self) -> Path | None:
-        """Find the file YOLOE actually wrote."""
-        # YOLOE saves to <project>/<name>/<video_stem>.avi by default.
-        candidates = [
-            self.output_path,
-            self.output_path.with_suffix(".avi"),
-            self.output_path.parent / f"{self.video_path.stem}.avi",
-            self.output_path.parent / f"{self.video_path.stem}.mp4",
-        ]
-        for cand in candidates:
-            if cand.exists():
-                return cand
-        # Last resort: scan the output directory for any video file.
-        try:
-            for ext in ("*.avi", "*.mp4", "*.mov", "*.mkv"):
-                matches = sorted(self.output_path.parent.glob(ext))
-                if matches:
-                    return matches[0]
-        except Exception:  # noqa: BLE001
-            pass
-        return None
-
-
-def run_segmentation_in_thread(
-    video_path: str,
-    output_path: str,
-    classes: list[str],
-    model_path: str | None = None,
-    conf: float = 0.15,
-) -> tuple[QThread, SegmentationWorker]:
-    """
-    Convenience helper: create a QThread + SegmentationWorker pair, wire
-    them up, and start the thread. Returns (thread, worker) so the caller
-    can connect signals and clean up.
-    """
-    thread = QThread()
-    worker = SegmentationWorker(video_path, output_path, classes, model_path, conf)
-    worker.moveToThread(thread)
-
-    # When the thread starts, run the worker.
-    thread.started.connect(worker.run)
-
-    # When the worker is done (either path), stop the thread.
-    worker.finished.connect(thread.quit)
-    worker.failed.connect(thread.quit)
-
-    # Auto-delete both objects once the thread finishes.
-    worker.finished.connect(worker.deleteLater)
-    worker.failed.connect(worker.deleteLater)
-    thread.finished.connect(thread.deleteLater)
-
-    thread.start()
-    return thread, worker
+        if self._process is not None:
+            self._process.cancel()
 
 
 class BatchSegmentationController(QObject):
     """
-    Runs multiple SegmentationWorker instances sequentially in a single
-    QThread. Emits the same signals as SegmentationWorker, plus
-    `batch_progress(int, int)` for (done, total) tracking.
+    Runs several segmentation jobs one after the other in the isolated runtime.
 
-    Usage:
-        controller = BatchSegmentationController(jobs, parent=...)
-        controller.finished.connect(on_all_done)
-        controller.failed.connect(on_any_failed)
-        controller.batch_progress.connect(on_progress)
-        controller.start()
+    Signals:
+        progress(int, str): percentage and message of the current job
+        finished(list): list of produced video paths
+        failed(str): error message of the first failure
+        batch_progress(int, int): (done, total)
     """
 
-    progress = Signal(int, str)  # percent, message (from current job)
-    finished = Signal(list)  # list of output paths (one per successful job)
-    failed = Signal(str)  # error message from the first failed job
-    batch_progress = Signal(int, int)  # done_count, total_count
+    progress = Signal(int, str)
+    finished = Signal(list)
+    failed = Signal(str)
+    batch_progress = Signal(int, int)
 
     def __init__(self, jobs: list[dict], parent=None):
         """
         Args:
-            jobs: list of dicts, each with keys:
-                  video_path, output_path, classes, model_path (optional),
-                  conf (optional).
+            jobs: list of dicts with keys video_path, output_path, classes,
+                  model_path (optional), conf (optional).
         """
         super().__init__(parent)
         self.jobs = jobs
         self.results: list[str] = []
         self._cancelled = False
-        self._thread: QThread | None = None
-        self._current_worker: SegmentationWorker | None = None
+        self._current = None
 
     def cancel(self):
-        """Cancel the batch. The current job will stop at its next checkpoint."""
         self._cancelled = True
-        if self._current_worker:
-            self._current_worker.cancel()
+        if self._current is not None:
+            self._current.cancel()
 
     def start(self):
-        """Kick off the batch in a background thread."""
-        self._thread = QThread()
-        self._thread.started.connect(self._run_batch)
-        self._thread.finished.connect(self._thread.deleteLater)
-        self._thread.start()
+        self._run_next(0)
 
-    def _run_batch(self):
-        total = len(self.jobs)
-        for idx, job in enumerate(self.jobs):
-            if self._cancelled:
-                self.failed.emit("Batch cancelled by user.")
-                self._thread.quit()
+    def _run_next(self, index: int):
+        if self._cancelled:
+            self.failed.emit("Batch cancelled by user.")
+            return
+        if index >= len(self.jobs):
+            self.batch_progress.emit(len(self.jobs), len(self.jobs))
+            self.finished.emit(self.results)
+            return
+        job = self.jobs[index]
+        self.batch_progress.emit(index, len(self.jobs))
+        self.progress.emit(0, f"Job {index + 1}/{len(self.jobs)}: {Path(job['video_path']).name}")
+        output_path = Path(job["output_path"])
+        runner_job = build_job(
+            job["video_path"],
+            job.get("classes", []),
+            conf=job.get("conf", cfg.YOLOE_DEFAULT_CONFIDENCE),
+            model_path=job.get("model_path"),
+            output_dir=run_directory(output_path.parent, output_path.stem),
+        )
+        controller = SegmentationController(runner_job, self)
+        self._current = controller
+
+        def on_done(video_path: str):
+            final = output_path.with_suffix(".mp4")
+            try:
+                Path(video_path).replace(final)
+            except OSError as exc:
+                self.failed.emit(f"Could not store the segmentation output: {exc}")
                 return
+            self.results.append(str(final))
+            self._run_next(index + 1)
 
-            self.batch_progress.emit(idx, total)
-            self.progress.emit(0, f"Job {idx + 1}/{total}: {Path(job['video_path']).name}")
+        def on_failed(message: str):
+            self.failed.emit(message)
 
-            worker = SegmentationWorker(
-                video_path=job["video_path"],
-                output_path=job["output_path"],
-                classes=job["classes"],
-                model_path=job.get("model_path"),
-                conf=job.get("conf", cfg.YOLOE_DEFAULT_CONFIDENCE),
-            )
-            self._current_worker = worker
-
-            # Forward progress signals.
-            worker.progress.connect(self.progress.emit)
-
-            # Run synchronously inside this thread (we're already off the UI thread).
-            worker.run()
-
-            if self._cancelled:
-                self.failed.emit("Batch cancelled by user.")
-                self._thread.quit()
-                return
-
-            # Check the worker's output by re-resolving.
-            actual = worker._resolve_output_path()
-            if actual is None:
-                self.failed.emit(
-                    f"Job {idx + 1}/{total} produced no output: {job['video_path']}"
-                )
-                self._thread.quit()
-                return
-
-            self.results.append(str(actual))
-
-        self.batch_progress.emit(total, total)
-        self.progress.emit(100, f"Batch complete: {len(self.results)}/{total} succeeded")
-        self.finished.emit(self.results)
-        self._thread.quit()
+        controller.finished_result.connect(on_done)
+        controller.failed.connect(on_failed)
+        controller.start()

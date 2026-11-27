@@ -121,17 +121,30 @@ class DW_player(QDockWidget):
 
         self.videoframe = Clickable_video_frame(self.id_, self)
 
+        self.player_error = ""
         if parent.MPV_IPC_MODE:
-            self.player = ipc_mpv.IPC_MPV(socket_path=f"{cfg.MPV_SOCKET}{self.id_}")
+            try:
+                self.player = ipc_mpv.IPC_MPV(socket_path=f"{cfg.MPV_SOCKET}{self.id_}")
+            except Exception as exc:  # noqa: BLE001
+                # A missing or broken mpv must not take the whole app down.
+                logging.getLogger(__name__).error("Could not start the mpv player: %s", exc)
+                self.player = None
+                self.player_error = str(exc)
         else:
-            self.player = mpv.MPV(
-                wid=str(int(self.videoframe.winId())),
-                vo="x11" if sys.platform.startswith("linux") else "",
-                log_handler=functools.partial(mpv_logger, self.id_),
-                loglevel="debug",
-            )
+            try:
+                self.player = mpv.MPV(
+                    wid=str(int(self.videoframe.winId())),
+                    vo="x11" if sys.platform.startswith("linux") else "",
+                    log_handler=functools.partial(mpv_logger, self.id_),
+                    loglevel="debug",
+                )
+            except Exception as exc:  # noqa: BLE001
+                logging.getLogger(__name__).error("Could not start the mpv player: %s", exc)
+                self.player = None
+                self.player_error = str(exc)
 
-            self.player.screenshot_format = "png"
+            if self.player is not None:
+                self.player.screenshot_format = "png"
         self.hlayout.addWidget(self.videoframe)
 
         # layout volume slider and mute button

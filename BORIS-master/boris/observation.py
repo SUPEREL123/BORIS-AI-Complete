@@ -178,9 +178,14 @@ class Observation(QDialog, Ui_Form):
         self.pbRemoveVideo.clicked.connect(self.remove_media)
 
         # --- YOLOE segmentation button (added programmatically) ---
-        self.pbStartSegmentation = QPushButton("Start segmentation")
+        self.pbSave.setToolTip("Store the observation in the project without opening the video window.")
+        self.pbLaunch.setToolTip("Store the observation and open the video window in player #1.")
+        self.pbLaunch.setDefault(True)
+
+        self.pbStartSegmentation = QPushButton("Segment video")
         self.pbStartSegmentation.setToolTip(
-            "Run YOLOE segmentation on the selected media file and load the result into player #1"
+            "Run YOLOE on the selected media file in the isolated inference environment. "
+            "The annotated result replaces the original in player #1 and the observation starts."
         )
         self.pbStartSegmentation.setEnabled(False)
         self.horizontalLayout_3.addWidget(self.pbStartSegmentation)
@@ -1057,9 +1062,10 @@ class Observation(QDialog, Ui_Form):
             # check if media file exists
             media_file_not_found: list = []
             for row in range(self.twVideo1.rowCount()):
-                # check if media file exists
-                if not pl.Path(self.twVideo1.item(row, cfg.MEDIA_FILE_PATH_IDX).text()).is_file():  # duration
-                    media_file_not_found.append(self.twVideo1.item(row, cfg.MEDIA_FILE_PATH_IDX).text())
+                # check if media file exists (resolve paths relative to the project file)
+                media_row_path = self.twVideo1.item(row, cfg.MEDIA_FILE_PATH_IDX).text()
+                if not project_functions.full_path(media_row_path, self.project_path):
+                    media_file_not_found.append(media_row_path)
 
             # check player number
             players_list: list = []
@@ -1371,26 +1377,13 @@ class Observation(QDialog, Ui_Form):
         Flow:
           1. Pick media file (if multiple).
           2. Ask user for classes.
-          3. Run YOLOE in a background thread with a modal progress dialog.
+          3. Run YOLOE in the isolated inference process with a modal
+             progress dialog.
           4. On success, validate output, remove original, persist path,
              and auto-launch the observation.
         """
         if self.twVideo1.rowCount() == 0:
             QMessageBox.warning(self, cfg.programName, "Add a media file first.")
-            return
-
-        # Verify ultralytics is installed before bothering the user with
-        # class-picker / progress dialogs.
-        try:
-            import ultralytics  # noqa: F401
-        except ImportError:
-            QMessageBox.critical(
-                self,
-                cfg.programName,
-                "The 'ultralytics' package is required for segmentation but is not installed.\n\n"
-                "Install it with:\n"
-                "    pip install ultralytics",
-            )
             return
 
         video_path = self._pick_media_for_segmentation()
@@ -1401,21 +1394,33 @@ class Observation(QDialog, Ui_Form):
         if not classes:
             return
 
-        output_format = self._ask_output_format()
-        if not output_format:
-            return
-
         confidence = self._ask_confidence()
         if confidence is None:
             return
 
-        output_path = self._resolve_segmentation_output_path(output_format)
+        from .segmentation import build_job, check_inference_runtime, run_directory
+
+        ok, message = check_inference_runtime()
+        if not ok:
+            QMessageBox.critical(self, cfg.programName, message)
+            return
+
+        project_dir = Path(self.project_path).parent if self.project_path else Path(self.tmp_dir)
+        output_dir = run_directory(project_dir, self.leObservationId.text().strip() or "observation")
+
+        job = build_job(
+            video_path,
+            classes,
+            conf=confidence,
+            model_path=getattr(self, "yoloe_model_path", "") or None,
+            output_dir=output_dir,
+        )
 
         logging.info(
             "Starting YOLOE segmentation: video=%s classes=%s output=%s",
             video_path,
             classes,
-            output_path,
+            output_dir,
         )
 
         # Confirm with the user before kicking off a potentially long job.
@@ -1426,7 +1431,7 @@ class Observation(QDialog, Ui_Form):
                 f"Run YOLOE segmentation on:\n\n"
                 f"  {video_path}\n\n"
                 f"Classes: {', '.join(classes)}\n"
-                f"Output:  {output_path}\n\n"
+                f"Output folder:  {output_dir}\n\n"
                 f"This may take several minutes. Continue?"
             ),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
@@ -1448,44 +1453,36 @@ class Observation(QDialog, Ui_Form):
         progress.setMinimumDuration(0)
         progress.setValue(0)
 
-        # Spin up the worker thread.
-        from .segmentation import run_segmentation_in_thread
+        from .segmentation import SegmentationController
 
-        # Use the user-configured model path if set, otherwise the bundled default.
-        model_path = getattr(self, "yoloe_model_path", "") or None
+        controller = SegmentationController(job, self)
+        self._segmentation_controller = controller
+        original_video = video_path
 
-        thread, worker = run_segmentation_in_thread(
-            video_path=str(video_path),
-            output_path=str(output_path),
-            classes=classes,
-            model_path=model_path,
-            conf=confidence,
-        )
+        def on_progress(percent: int, text: str):
+            progress.setValue(max(0, min(100, int(percent))))
+            progress.setLabelText(text)
 
-        worker.progress.connect(
-            lambda pct, msg: (progress.setValue(pct), progress.setLabelText(msg))
-        )
-
-        def _on_finished(out_path: str):
-            progress.setValue(100)
+        def on_finished(segmented_video: str):
             progress.close()
-            logging.info("YOLOE segmentation finished: %s", out_path)
-            self._on_segmentation_complete(out_path, video_path)
+            logging.info("YOLOE segmentation finished: %s", segmented_video)
+            self._on_segmentation_complete(segmented_video, original_video)
 
-        def _on_failed(msg: str):
+        def on_failed(message: str):
             progress.close()
-            logging.error("YOLOE segmentation failed: %s", msg)
-            QMessageBox.critical(self, cfg.programName, f"Segmentation failed:\n\n{msg}")
+            logging.error("YOLOE segmentation failed: %s", message)
+            QMessageBox.critical(self, cfg.programName, f"Segmentation failed:\n\n{message}")
 
-        worker.finished.connect(_on_finished)
-        worker.failed.connect(_on_failed)
-        progress.canceled.connect(worker.cancel)
+        controller.progress.connect(on_progress)
+        controller.finished_result.connect(on_finished)
+        controller.failed.connect(on_failed)
+        progress.canceled.connect(controller.cancel)
 
         # Disable the button while running so the user can't double-click.
         self.pbStartSegmentation.setEnabled(False)
-        thread.finished.connect(
-            lambda: self.pbStartSegmentation.setEnabled(self.twVideo1.rowCount() > 0)
-        )
+        controller.finished_result.connect(lambda _: self.pbStartSegmentation.setEnabled(True))
+        controller.failed.connect(lambda _: self.pbStartSegmentation.setEnabled(True))
+        controller.start()
 
     def _on_segmentation_complete(self, segmented_path: str, original_path: str):
         """
@@ -1600,7 +1597,11 @@ class Observation(QDialog, Ui_Form):
         if media_info["duration"] > 0:
             if " rel " in mode:
                 # convert to relative path (relative to BORIS project file)
-                file_path = str(pl.Path(file_path).relative_to(pl.Path(self.project_path).parent))
+                try:
+                    file_path = str(pl.Path(file_path).relative_to(pl.Path(self.project_path).parent))
+                except ValueError:
+                    # media outside the project directory: keep the absolute path
+                    logging.warning(f"{file_path} is outside the project directory, storing absolute path")
 
             self.mediaDurations[file_path] = float(media_info["duration"])
         elif media_info["has_video"] is False and media_info["audio_duration"] and media_info["audio_duration"] != "NA":
@@ -1687,12 +1688,14 @@ class Observation(QDialog, Ui_Form):
                     try:
                         pl.Path(file_paths[0]).parent.relative_to(pl.Path(self.project_path).parent)
                     except ValueError:
-                        QMessageBox.critical(
+                        QMessageBox.warning(
                             self,
                             cfg.programName,
-                            f"The directory <b>{pl.Path(file_paths[0]).parent}</b> is not contained in <b>{pl.Path(self.project_path).parent}</b>.",
+                            f"The directory <b>{pl.Path(file_paths[0]).parent}</b> is not contained in "
+                            f"<b>{pl.Path(self.project_path).parent}</b>.\n\n"
+                            "The media file(s) will be stored with their absolute paths instead.",
                         )
-                        return
+                        mode = mode.replace(" rel ", " abs ")
 
                 for file_path in file_paths:
                     (error, msg) = self.check_media(file_path, mode)

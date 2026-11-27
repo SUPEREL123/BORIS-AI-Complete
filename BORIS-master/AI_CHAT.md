@@ -61,8 +61,9 @@ Example commands:
 - "Show the last segmentation result again."
 
 The assistant translates animal category names into short English prompts for
-YOLOE. This feature covers **animals and tracking IDs only**. It does not infer
-actions or automatically create BORIS behavior events. IDs can fragment or
+YOLOE. Segmentation covers **animals and tracking IDs only**. It does not infer
+actions or automatically create BORIS behavior events; see *AI behavior
+suggestions* below for the optional, human-reviewed step. IDs can fragment or
 switch during overlap/occlusion; the number of track IDs is not the number of
 individual animals. Predictions need human review.
 
@@ -161,6 +162,42 @@ It keeps the review clip's frame rate and duration, with blank frames when the
 subject is not detected. Masked MP4s use a black background, not alpha/transparency;
 exports are silent. `manifest.json` records the selected subject, IDs and source
 interval alongside the MP4. A track ID still does not prove a biological identity.
+
+### AI behavior suggestions (after segmentation)
+
+This ports the V4 viewer's idea (YOLOE crop → vision model "[animal] [action]")
+onto tracked BORIS results. In the labeling window click **Suggest behaviors (AI)**,
+or ask in chat: "What are the tracked foxes doing?" (`suggest_animal_behaviors`).
+
+1. A local step crops each track from the **original** frames, about one crop per
+   second, max 200 images, using that track's mask box plus 15% padding. If any
+   tracks are assigned to subjects, only those tracks are used. Crops stay in
+   `ai_results/<run>/actions/<id>/` with `manifest.json`.
+2. After you confirm, each crop is sent to OpenRouter with your panel API key.
+   The model must pick a code from the project ethogram (Point/State behaviors
+   without modifiers) or `unknown`. The default model is
+   `mistralai/mistral-small-3.2-24b-instruct`; override it with `BORIS_VLM_MODEL`.
+   Four requests run in parallel, with retries on rate limits. The inference
+   subprocess still never receives the key.
+3. Consecutive same-behavior samples per track merge into intervals. A State
+   interval ends one sample after its last match, clipped to the clip. A Point
+   event uses the first match. These are stored as `ai_action_suggestions` in
+   the review metadata, **not** as events. While you play the video, a card
+   under the player shows the suggestion for the selected track at the current
+   timestamp, with a crop thumbnail and **Accept this**. The line beside
+   **Suggest behaviors (AI)** only says how many are left to review.
+4. **Details…** opens the full table: times, status, the model's free-text
+   description, crop count/failures, tokens, cost, and **Open crops folder**.
+   From there, use **Accept selected**, **Accept all pending for track**, or
+   **Reject selected**. Assign the track to a subject first. Accepted rows go
+   through the same validation as manual labels (overlap, range, pairing).
+   Their event comment reads `AI-suggested (<model>), human-accepted; …`, so
+   they can be filtered in BORIS. **Undo last review label** also reverts an
+   accepted suggestion to pending.
+
+A single frame per second cannot see motion, so treat suggestions as a
+first pass that needs review. Add behaviors to the ethogram first; unmatched
+crops appear as `unknown` and cannot be accepted.
 
 
 Validation of the labeling integration: 13 tests passed, covering startup gating,

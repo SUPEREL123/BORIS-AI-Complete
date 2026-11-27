@@ -4,25 +4,33 @@ BORIS can run [YOLOE](https://docs.ultralytics.com/models/yoloe/) video
 segmentation on a media file directly from the observation window and
 auto-load the result into player #1.
 
+Inference never runs inside the BORIS process. The GUI only starts an
+isolated Python process (`.venv-yoloe`) that runs the same runner used
+by the AI chat, so a crash or missing dependency in torch/ultralytics
+can no longer take down BORIS.
+
 ## User flow
 
 1. Open **Observations → New observation** (or edit an existing one).
-2. Add a media file as usual.
-3. Click **Start segmentation** in the media toolbar.
+2. Add a media file as usual (`.mov`, `.mp4`, ...).
+3. Click **Segment video** in the media toolbar.
 4. If the observation has multiple media files, pick which one to segment.
 5. Enter the classes to detect (comma-separated, e.g. `panda, person, dog`).
-6. Pick the output format (`.avi` or `.mp4`).
-7. Pick the confidence threshold (0.0 – 1.0).
-8. Confirm. A modal progress dialog appears with a **Cancel** button.
-9. When YOLOE finishes, the observation launches automatically and the
+6. Pick the confidence threshold (0.0 – 1.0).
+7. Confirm. A modal progress dialog appears with a **Cancel** button.
+8. When YOLOE finishes, the observation launches automatically and the
    segmented video plays in player #1.
+
+Before the job starts, BORIS checks that the isolated inference
+environment can import `ultralytics`, `torch` and `cv2`. If not, it
+shows an error dialog instead of starting the job.
 
 ## Output location
 
-Segmented videos are saved to:
+Segmented videos are saved to a unique run directory:
 
 ```
-<project_folder>/segmented/<observation_id><ext>
+<project_folder>/segmented/<observation_id>_<hex>/annotated.mp4
 ```
 
 If the project hasn't been saved yet, the output goes to BORIS's temp
@@ -35,7 +43,7 @@ in the `.boris` project file:
 
 ```python
 pj["observations"][obs_id]["media_info"]["segmented_videos"] = [
-    "/path/to/segmented.avi",
+    "/path/to/segmented/annotated.mp4",
     ...
 ]
 ```
@@ -44,52 +52,82 @@ When you reopen an observation, BORIS checks which saved segmented
 videos still exist on disk and aren't already in the media list, and
 offers to add them back.
 
+Observations are written to the project file as soon as they are saved
+or started, so a newly created observation is not lost if BORIS closes.
+
 ## Configuration
+
+### Inference interpreter
+
+The job runs with, in order:
+
+1. `BORIS_YOLO_PYTHON` (must point to an existing executable), else
+2. `<repo>/.venv-yoloe/bin/python`, else
+3. the interpreter running BORIS.
+
+The working directory (model/encoder cache) is `BORIS_YOLO_CACHE`,
+defaulting to `<repo>/.yoloe-cache`.
 
 ### Model path
 
-By default the worker uses:
+By default the job uses:
 
 ```
-BORIS_ai_agent/yoloe-26l-seg.pt
+BORIS_AI_agent/yoloe-26l-seg.pt
 ```
 
-You can override this via **File → Preferences → FFmpeg tab → YOLOE
-model path**. Leave empty to use the bundled default.
+If that file is missing, the runner downloads `yoloe-26s-seg.pt` into
+the cache instead. You can override the model via **File → Preferences
+→ FFmpeg tab → YOLOE model path**, or with the `model_path` job key.
 
 ### Confidence threshold
 
 The user picks the confidence threshold per-segmentation run via a
 dialog. The default is `0.15` (see `cfg.YOLOE_DEFAULT_CONFIDENCE`).
 
-### Output format
-
-The user picks `.avi` or `.mp4` per-segmentation run via a dialog.
-The default is `.avi` (see `cfg.YOLOE_DEFAULT_OUTPUT_FORMAT`).
-
 ## Architecture
 
 ### `boris/segmentation.py`
 
-- **`SegmentationWorker(QObject)`** — runs YOLOE in a background thread.
-  Emits `progress(int, str)`, `finished(str)`, `failed(str)` signals.
-- **`run_segmentation_in_thread(...)`** — convenience helper that wires
-  the worker into a `QThread` and starts it.
+- **`build_job(...)`** — validates prompts and builds the JSON job dict.
+- **`run_directory(...)`** — creates a unique output directory per run.
+- **`check_inference_runtime()`** — verifies the isolated interpreter
+  can import the ML stack (never imports it in the GUI process).
+- **`SegmentationController(QObject)`** — starts a `SegmentationProcess`
+  and re-emits `progress(int, str)`, `finished_result(str)`, `failed(str)`.
+- **`BatchSegmentationController(QObject)`** — chains jobs, moving each
+  output to `<output_path>.mp4`.
+
+### `boris/chat_segmentation.py`
+
+- **`SegmentationProcess(QProcess)`** — runs
+  `chat_segmentation_runner.py` in the isolated interpreter, sends the
+  job as one JSON line on stdin and parses `BORIS_JOB` lines from stdout
+  (`progress` / `result` / `error`). API-key environment variables are
+  stripped before launch.
 
 ### `boris/observation.py`
 
 - **`pbStartSegmentation`** — toolbar button (added programmatically so
   the auto-generated `observation_ui.py` stays untouched).
 - **`pbStartSegmentation_clicked()`** — main handler: picks media, asks
-  for classes / format / confidence, shows progress dialog, runs worker.
+  for classes / confidence, checks the runtime, starts the controller.
 - **`_on_segmentation_complete()`** — validates output, removes original,
   persists path, auto-launches observation.
 - **`_pick_media_for_segmentation()`** — multi-media picker.
 - **`_ask_classes()`** — class input dialog.
-- **`_ask_output_format()`** — output format picker.
 - **`_ask_confidence()`** — confidence threshold picker.
 - **`_resolve_segmentation_output_path()`** — output path computation.
 - **`_remove_media_by_path()`** — removes a media row by absolute path.
+
+### `boris/segmentation_cli.py`
+
+Command-line entry point running the same isolated runner:
+
+```bash
+python -m boris.segmentation_cli --video input.mp4 --output out.mp4 --classes "panda,person"
+python -m boris.segmentation_cli --video-dir videos/ --output-dir out/ --classes dog
+```
 
 ### `boris/config.py`
 
@@ -115,25 +153,18 @@ The default is `.avi` (see `cfg.YOLOE_DEFAULT_OUTPUT_FORMAT`).
 
 - Passes `yoloe_model_path` to the observation window.
 - Offers to re-load saved segmented videos when editing an observation.
-
-## Model
-
-By default the worker uses:
-
-```
-BORIS_ai_agent/yoloe-26l-seg.pt
-```
-
-To use a different model, set the path in **File → Preferences** or
-pass `model_path=` to `SegmentationWorker`.
+- Aborts observation setup with an error dialog if the video player
+  could not be created (instead of continuing with a missing player).
 
 ## Dependencies
 
-- `ultralytics` (for `YOLOE`)
+The isolated environment needs:
+
+- `ultralytics` (for YOLOE), `torch`, `opencv-python`, `lap`
 - `ffprobe` (for progress estimation; falls back gracefully if missing)
 
-If `ultralytics` is not installed, the user gets a clear error message
-instructing them to run `pip install ultralytics`.
+The main BORIS environment needs none of these. See `AI_CHAT.md` for
+the setup commands for `.venv-yoloe`.
 
 ## Testing
 
@@ -141,9 +172,10 @@ instructing them to run `pip install ultralytics`.
 pytest tests/test_segmentation.py
 ```
 
-The tests cover path resolution, signal exposure, cancellation, and
-error handling without requiring the actual YOLOE model or ultralytics
-to be installed.
+The tests cover job building, path resolution, signal exposure,
+cancellation, and error handling without requiring the actual YOLOE
+model or ultralytics. One test asserts the GUI process never imports
+`torch` or `ultralytics`.
 
 ## Logging
 
