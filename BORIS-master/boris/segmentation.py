@@ -198,6 +198,7 @@ class SegmentationController(QObject):
     def __init__(self, job: dict, parent=None):
         super().__init__(parent)
         self.job = job
+        self.result: dict = {}
         self._process = None
 
     def start(self):
@@ -221,6 +222,7 @@ class SegmentationController(QObject):
         if not video or not Path(video).is_file():
             self.failed.emit("Segmentation finished without a playable output file.")
             return
+        self.result = result
         self.finished_result.emit(str(video))
 
     def cancel(self):

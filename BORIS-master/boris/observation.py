@@ -1386,6 +1386,9 @@ class Observation(QDialog, Ui_Form):
             QMessageBox.warning(self, cfg.programName, "Add a media file first.")
             return
 
+        if not self.check_parameters():
+            return
+
         video_path = self._pick_media_for_segmentation()
         if not video_path:
             return
@@ -1457,7 +1460,6 @@ class Observation(QDialog, Ui_Form):
 
         controller = SegmentationController(job, self)
         self._segmentation_controller = controller
-        original_video = video_path
 
         def on_progress(percent: int, text: str):
             progress.setValue(max(0, min(100, int(percent))))
@@ -1466,7 +1468,7 @@ class Observation(QDialog, Ui_Form):
         def on_finished(segmented_video: str):
             progress.close()
             logging.info("YOLOE segmentation finished: %s", segmented_video)
-            self._on_segmentation_complete(segmented_video, original_video)
+            self._on_segmentation_complete(controller.result)
 
         def on_failed(message: str):
             progress.close()
@@ -1484,77 +1486,10 @@ class Observation(QDialog, Ui_Form):
         controller.failed.connect(lambda _: self.pbStartSegmentation.setEnabled(True))
         controller.start()
 
-    def _on_segmentation_complete(self, segmented_path: str, original_path: str):
-        """
-        Called when YOLOE finishes successfully. Automatically:
-          1. Validates the segmented video via BORIS's check_media pipeline.
-          2. Removes the original from the media list.
-          3. Persists the segmented path to the .boris project file (if saved).
-          4. Offers to open the output folder in the system file manager.
-          5. Launches the observation so the segmented video starts playing.
-        """
-        # Validate the new file via BORIS's standard check_media pipeline.
-        mode = "media abs path" if not self.project_file_name else "media rel path"
-        error, msg = self.check_media(segmented_path, mode)
-        if error:
-            QMessageBox.critical(self, cfg.programName, f"Cannot load segmented video: {msg}")
-            return
-
-        # Remove the original video from the media list so the segmented
-        # version takes its place in player #1.
-        self._remove_media_by_path(original_path)
-
-        # Persist the segmented path under the observation's media_info so
-        # it can be re-loaded next time the project opens.
-        if self.project_file_name:
-            if cfg.OBSERVATIONS in self.pj and self.leObservationId.text() in self.pj[cfg.OBSERVATIONS]:
-                obs_id = self.leObservationId.text()
-                self.pj[cfg.OBSERVATIONS][obs_id].setdefault(cfg.MEDIA_INFO, {})
-                self.pj[cfg.OBSERVATIONS][obs_id][cfg.MEDIA_INFO].setdefault("segmented_videos", [])
-                if segmented_path not in self.pj[cfg.OBSERVATIONS][obs_id][cfg.MEDIA_INFO]["segmented_videos"]:
-                    self.pj[cfg.OBSERVATIONS][obs_id][cfg.MEDIA_INFO]["segmented_videos"].append(segmented_path)
-
-        # Offer to open the output folder in the system file manager.
-        from .segmentation import open_in_file_manager
-
-        output_dir = Path(segmented_path).parent
-        reply = QMessageBox.question(
-            self,
-            cfg.programName,
-            (
-                f"Segmentation complete!\n\n"
-                f"Output: {segmented_path}\n\n"
-                f"Open the output folder in your file manager?"
-            ),
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
-        )
-        if reply == QMessageBox.StandardButton.Yes:
-            open_in_file_manager(output_dir)
-
-        # Auto-launch the observation so the segmented video starts playing.
-        # pbLaunch_clicked validates parameters and closes the dialog with
-        # done(2), which the parent window interprets as "start observation".
-        self.pbLaunch_clicked()
-
-    def _remove_media_by_path(self, target_path: str):
-        """Remove a media file from the listview by its absolute path."""
-        from . import project_functions
-
-        target_abs = str(Path(project_functions.full_path(target_path, self.project_path)).resolve())
-
-        for row in range(self.twVideo1.rowCount() - 1, -1, -1):
-            raw = self.twVideo1.item(row, cfg.MEDIA_FILE_PATH_IDX).text()
-            abs_path = str(Path(project_functions.full_path(raw, self.project_path)).resolve())
-            if abs_path == target_abs:
-                self.twVideo1.removeRow(row)
-                # Clean up metadata dicts.
-                for d in (self.mediaDurations, self.mediaFPS, self.mediaHasVideo, self.mediaHasAudio):
-                    d.pop(raw, None)
-                    d.pop(abs_path, None)
-                break
-
-        self.update_media_options()
+    def _on_segmentation_complete(self, result: dict):
+        # Keep the source media so behavior timestamps remain in the original video's timebase.
+        self.segmentation_result = result
+        self.pbSave_clicked()
 
     def pbSave_clicked(self):
         """

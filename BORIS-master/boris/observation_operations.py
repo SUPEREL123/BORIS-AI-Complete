@@ -1317,6 +1317,11 @@ def new_observation(self, mode: str = cfg.NEW, obsId: str = "") -> None:
         if rv == 1:  # save
             self.observationId = ""
             menu_options.update_menu(self)
+            segmentation_result = getattr(observationWindow, "segmentation_result", None)
+            if segmentation_result:
+                # Defer until the observation dialog closes; cancel if its owner is destroyed.
+                panel = self.dock_ai_assistant.widget()
+                QTimer.singleShot(0, panel, lambda r=segmentation_result: panel.present_segmentation_result(r))
 
         if rv == 2:  # start
             self.observationId = new_obs_id
