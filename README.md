@@ -1,10 +1,53 @@
+<div align="center">
+
 # BORIS with AI
 
-Use chat to segment and track animals, assign tracks to subjects, and save human behavior labels in a BORIS project. The desktop workflow combines **MiniMax M3 through OpenRouter**, **local YOLOE segmentation with ByteTrack IDs**, and **BORIS's native event format**.
+**Chat-driven animal segmentation, tracking, and behavior labeling — built on [BORIS](https://github.com/olivierfriard/BORIS)**
 
-**Create/open project → segment from chat → assign subjects → label behavior → export individuals**
+Describe what to segment in plain language, get tracked animals with masks, assign
+them to subjects, label behavior, and export individuals — all saved to a native
+BORIS project.
 
-[Visual walkthrough](#visual-walkthrough) · [Install on macOS](#install-on-macos) · [Run](#run) · [Tests](#tests) · [Detailed guide](BORIS-master/AI_CHAT.md)
+![Python](https://img.shields.io/badge/python-3.13-blue)
+![Platform](https://img.shields.io/badge/platform-macos-lightgrey)
+![GUI](https://img.shields.io/badge/GUI-PySide6-informational)
+![LLM](https://img.shields.io/badge/LLM-MiniMax_M3_via_OpenRouter-7c3aed)
+![Vision](https://img.shields.io/badge/Vision-YOLOE_+_ByteTrack-22c55e)
+![License](https://img.shields.io/badge/license-GPL--3.0_(upstream_BORIS)-red)
+
+[Visual walkthrough](#visual-walkthrough) · [Quick start](#quick-start) · [How it works](#how-it-works) · [AI behavior suggestions](#ai-behavior-suggestions) · [Repository layout](#repository-layout) · [Detailed guide](BORIS-master/AI_CHAT.md)
+
+</div>
+
+---
+
+## What it does
+
+| Step | What happens | Where |
+|------|-------------|-------|
+| **1. Project first** | Create or open a `.boris` project with subjects and an ethogram | Desktop app |
+| **2. Segment from chat** | "Segment elephants in this video with tracking IDs" runs local YOLOE segmentation with ByteTrack IDs — video never leaves your machine | `chat_segmentation.py` |
+| **3. Review & assign** | Pause, click an animal's mask, assign its track ID to a subject (e.g. `id:1` → `Elephant_A`) | `animal_label_review.py` |
+| **4. Label behavior** | Log state and point events in the same player; saved automatically to the project | Desktop app |
+| **5. AI suggestions** | Track crops are sent to a vision model, which proposes behaviors from your ethogram — you accept or reject each one | `ai_assistant.py` |
+| **6. Continue in BORIS** | Open the observation in native BORIS with all events already present, or export an individual crop/masked MP4 | Desktop app |
+
+Video inference is **fully local** (YOLOE + ByteTrack on Apple MPS or CPU). Only
+short text prompts and low-rate track crops go to the LLM/VLM provider you configure
+with your own key. Segmented results auto-play and AI behavior suggestions run
+automatically after each segmentation.
+
+```mermaid
+flowchart LR
+    A["Chat command"] --> B["YOLOE segmentation<br/>+ ByteTrack IDs (local)"]
+    B --> C["Review window<br/>masks + track IDs"]
+    C --> D["Assign track → subject"]
+    C --> E["AI behavior suggestions<br/>(VLM, human-accepted)"]
+    D --> F["Behavior events<br/>(state / point)"]
+    E --> F
+    F --> G["Native BORIS project<br/>(.boris)"]
+    D --> H["Export individual<br/>crop / masked MP4"]
+```
 
 ## Visual walkthrough
 
@@ -89,6 +132,17 @@ Exports use the original video pixels, without the colored segmentation overlay.
 
 The exported MP4 is silent and keeps the reviewed interval's duration, including blank frames when the subject is not detected. Masked MP4s use a black background, not transparency. A `manifest.json` records the subject, track IDs, and source interval alongside the video.
 
+## AI behavior suggestions
+
+After segmentation, the labeling window can propose behaviors automatically. Click **Suggest behaviors (AI)** or ask in chat: *"What are the tracked foxes doing?"*
+
+1. A local step crops each track from the **original** frames (about one crop per second, max 200 images) using the track's mask box plus 15% padding.
+2. After you confirm, each crop is sent to OpenRouter with **your** panel API key. The model must pick a code from the project ethogram or `unknown`. Default model: `mistralai/mistral-small-3.2-24b-instruct` (override with `BORIS_VLM_MODEL`). The inference subprocess never receives the key.
+3. Same-behavior samples merge into intervals and appear as **pending suggestions** — never as events. While the video plays, a card under the player shows the suggestion for the selected track, with a crop thumbnail and **Accept this**.
+4. **Details…** opens the full table (times, status, model description, tokens, cost). Use **Accept selected**, **Accept all pending for track**, or **Reject selected**. Accepted rows pass the same validation as manual labels and carry the comment `AI-suggested (<model>), human-accepted`, so they can be filtered in BORIS.
+
+A single frame per second cannot see motion, so treat suggestions as a first pass that needs review. Unmatched crops appear as `unknown` and cannot be accepted.
+
 ## What is saved
 
 - **Your `.boris` project:** subjects, ethogram, ordinary behavior events, track assignments, and segmentation result references. Saved results reappear when you reopen the project.
@@ -97,38 +151,34 @@ The exported MP4 is silent and keeps the reviewed interval's duration, including
 
 Keep the original videos and result folders with the project. Paths are currently absolute, so moving the files to another computer may require updating their locations. Generated videos, model weights, and local projects are git-ignored.
 
-The current workflow supports **animal segmentation, tracking IDs, and human behavior coding**. It does not automatically recognize actions. Use BORIS's standard editor for behaviors with modifiers or coding maps.
+The current workflow supports **animal segmentation, tracking IDs, and human behavior coding**. It does not automatically recognize actions on its own — AI suggestions are proposals that a human accepts. Use BORIS's standard editor for behaviors with modifiers or coding maps.
 
-## Install on macOS
+## Quick start
 
-The desktop implementation is in **`BORIS-master/`** and requires **Python 3.13**. Use separate environments for BORIS and YOLOE so their dependencies remain isolated.
+Requires macOS with **Python 3.13**. Use separate environments for BORIS and YOLOE so their dependencies stay isolated.
 
 ```bash
-# Install system dependencies if needed.
+# System dependencies (if needed)
 brew install uv mpv ffmpeg
 
-# BORIS desktop runtime.
+# BORIS desktop runtime
 uv venv --python 3.13 BORIS-master/.venv
 uv pip install --python BORIS-master/.venv/bin/python -e BORIS-master
 
-# Local animal segmentation and tracking runtime.
+# Local animal segmentation and tracking runtime
 uv venv --python 3.13 .venv-yoloe
 uv pip install --python .venv-yoloe/bin/python \
   'ultralytics>=8.4.0' pip 'lap>=0.5.12' scipy
+
+# Start the desktop app with AI Assistant visible
+BORIS_AI_CHAT_OPEN=1 ./BORIS-master/run_boris.command
 ```
 
 The first segmentation run downloads `yoloe-26s-seg.pt` and its text encoder. Inference uses Apple MPS when available, otherwise CPU. For custom inference/cache locations, see [the detailed guide](BORIS-master/AI_CHAT.md#inference-environment).
 
-## Run
-
-```bash
-# Start the desktop app with AI Assistant visible.
-BORIS_AI_CHAT_OPEN=1 ./BORIS-master/run_boris.command
-```
-
-On the configured demo Mac, you can also double-click **BORIS AI.app**. That local launcher is machine-specific and is not part of a fresh checkout.
-
 The desktop chat panel reads the key entered in its password field, or `OPENROUTER_API_KEY` from the environment. It does **not** automatically load the repository's `.env` file. Chat text, project context, and result summaries go to OpenRouter; video inference stays local, and video frames/masks are not uploaded by chat.
+
+Copy `.env.example` to `.env` and add your own OpenRouter key if you prefer environment-based configuration. No keys are included in this repository; credentials previously committed to Git history have been removed from the current source and must be revoked by their owner.
 
 ## Tests
 
@@ -140,35 +190,34 @@ QT_QPA_PLATFORM=offscreen PYTHONPATH=BORIS-master \
   BORIS-master/tests/test_animal_review_project.py -q
 ```
 
-The focused suite has **13 tests** covering project-first setup, project preservation, chat/tool sequencing, process success/failure/cancellation, track assignment, source timestamps, paired states, undo, click selection, and review-window reuse. Automated provider tests use a local mock server; live MiniMax M3 and the macOS review/export flow have also been exercised.
+The focused suite covers project-first setup, project preservation, chat/tool sequencing, process success/failure/cancellation, track assignment, source timestamps, paired states, overlap rejection, undo, click selection, and review-window reuse. Automated provider tests use a local mock server; live MiniMax M3 and the macOS review/export flow have also been exercised manually.
 
-## Repository reference
+## Repository layout
 
-<details>
-<summary>Source layout and earlier integrations</summary>
-
-- **`BORIS-master/`** — the current desktop integration: `ai_assistant.py`, `chat_segmentation.py`, the isolated inference runner, and `animal_*` modules for project setup, human labeling, and individual export.
-- **`boris/`** — an older BORIS snapshot with a setup generator. It is a separate copy of the same Python package; install one desktop snapshot, not both.
-- **`BORIS_ai_agent/`** — earlier web/VLM experiments and standalone segmentation tools: `main.py`, `vlm_server.py`, `V3.py`, `V4.py`, `combined_app.py`, `local_seg_web.py`, and others.
-- **`demo_project/`** — sample project and headless verification scripts.
-- **`m3.1/`, `minimax_ai_comparison/`** — earlier dashboard and model-comparison material.
-- **`docs/screenshots/`** — actual application captures used by this walkthrough.
+| Path | Contents |
+|------|----------|
+| `BORIS-master/` | **Current desktop integration** — `ai_assistant.py`, `chat_segmentation.py`, isolated inference runner, and `animal_*` modules for project setup, human labeling, and individual export. Install this one. |
+| `boris/` | Older BORIS snapshot with a setup generator. A separate copy of the same package — install one desktop snapshot, not both. |
+| `BORIS_ai_agent/` | Earlier web/VLM experiments and standalone segmentation tools (`main.py`, `vlm_server.py`, `V3.py`, `V4.py`, `combined_app.py`, `local_seg_web.py`). |
+| `demo_project/` | Sample project and headless verification scripts. |
+| `m3.1/`, `minimax_ai_comparison/` | Earlier dashboard and model-comparison material. |
+| `docs/screenshots/` | Actual application captures used by the walkthrough. |
 
 Additional entry points:
 
 ```bash
-# Earlier agent web UI.
+# Earlier agent web UI
 (cd BORIS_ai_agent && python main.py)
 
-# Existing segmentation CLI, from an environment with BORIS installed.
+# Segmentation CLI, from an environment with BORIS installed
 python -m boris.segmentation_cli --help
 
-# Existing segmentation tests.
+# Segmentation tests
 python BORIS-master/tests/run_segmentation_tests.py
 ```
 
-Shared credentials were removed from the current source. Previously committed credentials remain in Git history and need revocation by their owner. Use your own key for new work.
+## Credits
 
-</details>
+BORIS is developed upstream by [Olivier Friard and contributors](https://github.com/olivierfriard/BORIS) and licensed GPL-3.0. See the upstream [user guide](https://www.boris.unito.it/user_guide/) and the [AI workflow guide](BORIS-master/AI_CHAT.md) for more detail.
 
-BORIS is developed upstream by [Olivier Friard and contributors](https://github.com/olivierfriard/BORIS). See the upstream [user guide](https://www.boris.unito.it/user_guide/) and the [AI workflow guide](BORIS-master/AI_CHAT.md) for more detail.
+Segmentation and tracking use [YOLOE](https://docs.ultralytics.com/models/yoloe/) and ByteTrack via [Ultralytics](https://github.com/ultralytics/ultralytics). Language and vision features use [OpenRouter](https://openrouter.ai/) models (MiniMax M3, Mistral Small 3.2).
