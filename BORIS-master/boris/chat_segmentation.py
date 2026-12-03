@@ -203,6 +203,19 @@ class VideoReview(QDialog):
         self.player.errorOccurred.connect(lambda *_: self.error.setText('Embedded playback failed. Use Open MP4 to view in your usual video player.'))
         self.player.setSource(QUrl.fromLocalFile(result['output_video']))
         self.player.play()
+        self._media_retried = False
+
+        def _ensure_media_loaded():
+            if self.player.duration() == 0 and self.player.mediaStatus() != QMediaPlayer.MediaStatus.LoadedMedia:
+                if not self._media_retried:
+                    self._media_retried = True
+                    self.player.setSource(QUrl.fromLocalFile(result['output_video']))
+                    self.player.play()
+                else:
+                    self.error.setText('Embedded player could not load the result video. '
+                                       'Use "Open MP4" to watch it, or restart BORIS and try again.')
+
+        QTimer.singleShot(3500, self, _ensure_media_loaded)
 
     def _seek_changed(self, value):
         if not self._updating_seek:

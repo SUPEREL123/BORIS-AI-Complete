@@ -20,4 +20,33 @@ This file is part of BORIS.
 
 """
 
+import os
+import shutil
+import sys
+
+
+def _stable_qt_plugins():
+    # Qt silently skips plugin folders that carry the macOS "hidden" flag, and
+    # something on this machine keeps re-applying that flag to the PySide6
+    # plugins inside site-packages. Keep a clean copy and point Qt at it.
+    if sys.platform != "darwin":
+        return
+    try:
+        import PySide6
+
+        src = os.path.join(os.path.dirname(PySide6.__file__), "Qt", "plugins")
+        dst = os.path.join(os.path.expanduser("~"), ".boris_qt", "plugins")
+        if not os.path.isdir(src):
+            return
+        src_stamp = os.stat(src).st_mtime
+        if not os.path.isdir(dst) or os.stat(dst).st_mtime != src_stamp:
+            shutil.copytree(src, dst, dirs_exist_ok=True)
+            os.utime(dst, (src_stamp, src_stamp))
+        os.environ["QT_PLUGIN_PATH"] = dst
+    except Exception:
+        pass
+
+
+_stable_qt_plugins()
+
 import boris.__main__
