@@ -11,8 +11,8 @@
 ![Vision](https://img.shields.io/badge/Vision-YOLOE_+_ByteTrack-22c55e)
 ![License](https://img.shields.io/badge/license-GPL--3.0_(upstream_BORIS)-red)
 
-[![BORIS AI demo — 52-second walkthrough](docs/demo/demo-poster.jpg)](docs/demo/BORIS_AI_demo_edit.mp4)
-*Click the image to watch the 52-second demo video (plays on GitHub, or download it from [`docs/demo/`](docs/demo/BORIS_AI_demo_edit.mp4))*
+[![BORIS AI demo — 52-second walkthrough](docs/demo/demo-poster.jpg)](https://github.com/SUPEREL123/BORIS-AI-Complete/raw/main/docs/demo/BORIS_AI_demo_edit.mp4)
+*Click the image to play the 52-second demo video (opens in your browser's video player; download it from [`docs/demo/`](docs/demo/BORIS_AI_demo_edit.mp4))*
 
 </div>
 
