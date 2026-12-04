@@ -11,7 +11,7 @@
 ![Vision](https://img.shields.io/badge/Vision-YOLOE_+_ByteTrack-22c55e)
 ![License](https://img.shields.io/badge/license-GPL--3.0_(upstream_BORIS)-red)
 
-![BORIS AI demo — 52-second walkthrough](https://github.com/user-attachments/assets/e6afa3d6-a22a-4f72-a65a-0983fd31ba33)
+https://github.com/user-attachments/assets/e6afa3d6-a22a-4f72-a65a-0983fd31ba33
 
 </div>
 
